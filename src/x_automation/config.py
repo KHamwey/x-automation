@@ -63,7 +63,7 @@ PROMPTS_PATH = PROJECT_ROOT / "prompts.yaml"
 
 DEFAULT_API_BASE_URL = "https://api.x.com"
 DEFAULT_DAILY_PUBLISH_CAP = 3
-DEFAULT_XAI_MODEL = "grok-3-mini"
+DEFAULT_XAI_MODEL = "grok-4.7"
 XAI_API_BASE = "https://api.x.ai/v1"
 
 # Rough pay-per-use estimates (USD) shown in delete summaries.

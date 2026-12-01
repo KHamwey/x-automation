@@ -10,6 +10,7 @@
 # Required secrets: LINKEDIN_TOKEN_JSON, XAI_API_KEY
 # Refresh, when LinkedIn granted a refresh token: LINKEDIN_CLIENT_ID,
 # LINKEDIN_CLIENT_SECRET
+# Optional repository variable: XAI_MODEL (defaults to grok-4.7)
 # The token JSON is never written into the repo. Only state/linkedin_posted.json
 # is committed, and only after a successful publish.
 
@@ -77,7 +78,7 @@ jobs:
           LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-          XAI_MODEL: grok-3-mini
+          XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-4.7' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
         run: |
           set -euo pipefail

@@ -373,6 +373,61 @@ def test_generate_post_calls_grok_and_shapes_the_text(monkeypatch):
     assert "#FedRAMP" in post
 
 
+def test_generate_post_includes_xai_error_body_without_secrets(monkeypatch):
+    monkeypatch.setenv("XAI_API_KEY", "xai-testkeyvalue")
+    monkeypatch.setenv("XAI_MODEL", "grok-3-mini")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            text=(
+                '{"error":"model grok-3-mini is not supported",'
+                '"echo":"Bearer xai-testkeyvalue"}'
+            ),
+        )
+
+    with pytest.raises(RuntimeError) as caught:
+        generate_linkedin_post(
+            industry_name="FedRAMP",
+            angle="Cloud.",
+            style="fedramp_brief",
+            title="FedRAMP 20x",
+            summary="A boundary.",
+            link="https://example.com/story",
+            include_url=False,
+            hashtags=["#FedRAMP"],
+            char_budget=1600,
+            http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+        )
+    message = str(caught.value)
+    assert "HTTP 400" in message
+    assert "model grok-3-mini is not supported" in message
+    assert "xai-testkeyvalue" not in message
+    assert "Bearer [redacted]" in message
+
+
+def test_generate_post_401_does_not_echo_the_body(monkeypatch):
+    monkeypatch.setenv("XAI_API_KEY", "xai-testkeyvalue")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text='{"error":"bad key xai-testkeyvalue"}')
+
+    with pytest.raises(RuntimeError) as caught:
+        generate_linkedin_post(
+            industry_name="FedRAMP",
+            angle="Cloud.",
+            style="fedramp_brief",
+            title="FedRAMP 20x",
+            summary="A boundary.",
+            link=None,
+            include_url=False,
+            hashtags=["#FedRAMP"],
+            char_budget=1600,
+            http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+        )
+    assert str(caught.value) == "xAI rejected XAI_API_KEY (HTTP 401)."
+
+
 def test_eastern_day_rolls_at_midnight():
     from x_automation.linkedin.state import count_posts_on_day
 
@@ -458,3 +513,5 @@ def test_workflow_schedule_and_secrets():
     assert "secrets.LINKEDIN_CLIENT_SECRET" in text
     assert "state/linkedin_posted.json" in text
     assert "linkedin autopost" in text
+    assert "XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-4.7' }}" in text
+    assert "grok-3-mini" not in text

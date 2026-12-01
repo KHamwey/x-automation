@@ -23,6 +23,46 @@ from x_automation.config import (
 
 # Used only when prompts.yaml does not name a voice for the category.
 DEFAULT_VOICE_NAME = "sarcastic_conservative"
+_BEARER_RE = re.compile(r"Bearer\s+[A-Za-z0-9._\-]+", re.IGNORECASE)
+_XAI_KEY_RE = re.compile(r"\bxai-[A-Za-z0-9_-]{6,}\b", re.IGNORECASE)
+
+
+def xai_response_detail(response: httpx.Response, limit: int = 500) -> str:
+    """Return a single-line response body with credentials removed.
+
+    Chat-completions errors often explain a 400 (unknown model, bad payload).
+    The API key lives in the request Authorization header and is never copied
+    here. Bearer tokens and xAI key shapes that show up in the body are
+    redacted anyway.
+    """
+    try:
+        text = response.text or ""
+    except Exception:
+        text = ""
+    text = _BEARER_RE.sub("Bearer [redacted]", text)
+    text = _XAI_KEY_RE.sub("[redacted]", text)
+    text = " ".join(text.split())
+    if len(text) > limit:
+        return text[: limit - 1].rstrip() + "…"
+    return text
+
+
+def raise_for_xai_status(response: httpx.Response) -> None:
+    """Raise when a chat-completions call failed, including the response body."""
+    status = getattr(response, "status_code", None)
+    if status == 401:
+        raise RuntimeError("xAI rejected XAI_API_KEY (HTTP 401).")
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        detail = xai_response_detail(exc.response)
+        code = exc.response.status_code
+        message = f"xAI chat completions failed (HTTP {code})"
+        if detail:
+            message = f"{message}: {detail}"
+        raise RuntimeError(message) from None
+
+
 _CATEGORY_VOICE_FALLBACK = {
     "comedy": "sarcastic_comedy",
     "motocross": "sarcastic_sports",
@@ -205,7 +245,7 @@ def transform_item(
             },
             json=payload,
         )
-        response.raise_for_status()
+        raise_for_xai_status(response)
         body = response.json()
 
     choices = body.get("choices") or []
@@ -340,7 +380,7 @@ def suggest_annotations(
                 },
                 json=payload,
             )
-            response.raise_for_status()
+            raise_for_xai_status(response)
             body = response.json()
     except Exception:
         return Annotations(hashtags=[], mentions=[])
