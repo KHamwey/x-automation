@@ -1,4 +1,14 @@
 {
   "schema_version": 1,
-  "posts": []
+  "posts": [
+    {
+      "key": "https://federalnewsnetwork.com/tag/fedramp/feed/::https://federalnewsnetwork.com/?p=6118163",
+      "link": "https://federalnewsnetwork.com/cybersecurity/2026/11/fedramp-pushes-new-cyber-vulnerability-rules-to-keep-pace-with-ai/",
+      "industry": "fedramp",
+      "title": "FedRAMP pushes new cyber vulnerability rules to keep pace with AI",
+      "excerpt": "FedRAMP is pushing new cyber vulnerability rules to keep pace with AI, while companies that provide cloud services to federal agencies scramble to adopt new vulnerability management practices by early December.\n\nThe reporting is narrow. It ",
+      "post_urn": "urn:li:share:7533635073191899137",
+      "posted_at": "2026-12-01T20:55:21+00:00"
+    }
+  ]
 }
