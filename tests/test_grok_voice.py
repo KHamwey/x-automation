@@ -9,12 +9,15 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 import yaml
 
+from x_automation.config import DEFAULT_XAI_MODEL
 from x_automation.grok import (
     build_transform_request,
     category_voice_name,
     resolve_voice_name,
+    transform_item,
 )
 from x_automation.ingest import run_ingest
 from x_automation.rss import FeedItem
@@ -278,6 +281,56 @@ class IngestVoiceTests(unittest.TestCase):
             )
             self.assertEqual(by_category["motocross"]["metadata"]["voice"], "sarcastic_sports")
             self.assertNotIn("https://", by_category["news"]["text"])
+
+
+class XaiModelAndErrorTests(unittest.TestCase):
+    def test_default_model_and_example_feed(self) -> None:
+        self.assertEqual(DEFAULT_XAI_MODEL, "grok-4.7")
+        env = (ROOT / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("XAI_MODEL=grok-4.7", env)
+        self.assertNotIn("grok-3-mini", env)
+        feeds = FEEDS_EXAMPLE.read_text(encoding="utf-8")
+        self.assertIn("https://racerxonline.com/feeds/rss/posts", feeds)
+        self.assertNotIn("motocrossactionmag.com", feeds)
+
+    def test_transform_item_includes_chat_error_body_without_the_key(self) -> None:
+        def handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                400,
+                text='{"error":"model rejected","key":"xai-secretvalue"}',
+            )
+
+        real_client = httpx.Client
+
+        def client_factory(*args: object, **kwargs: object) -> httpx.Client:
+            kwargs["transport"] = httpx.MockTransport(handler)
+            return real_client(*args, **kwargs)
+
+        def fake_get_env(name: str, default: str | None = None) -> str | None:
+            if name == "XAI_API_KEY":
+                return "xai-secretvalue"
+            if name == "XAI_MODEL":
+                return "grok-4.7"
+            return default
+
+        with ExitStack() as stack:
+            stack.enter_context(patch("x_automation.grok.get_env", side_effect=fake_get_env))
+            stack.enter_context(patch("x_automation.grok.httpx.Client", client_factory))
+            with self.assertRaises(RuntimeError) as caught:
+                transform_item(
+                    style="race_brief",
+                    category="motocross",
+                    title="Rider wins",
+                    summary="The rider went 1-1.",
+                    link=None,
+                    include_url=False,
+                    prompts_path=PROMPTS_EXAMPLE,
+                )
+        message = str(caught.exception)
+        self.assertIn("HTTP 400", message)
+        self.assertIn("model rejected", message)
+        self.assertNotIn("xai-secretvalue", message)
+        self.assertIn("[redacted]", message)
 
 
 if __name__ == "__main__":

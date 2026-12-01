@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from x_automation.config import DEFAULT_XAI_MODEL, XAI_API_BASE, get_env, load_env
+from x_automation.grok import raise_for_xai_status
 from x_automation.linkedin.config import load_linkedin_prompts
 
 _TAG = re.compile(r"<[^>]+>")
@@ -218,9 +219,7 @@ def generate_linkedin_post(
     finally:
         if owns_client:
             client.close()
-    if response.status_code == 401:
-        raise RuntimeError("xAI rejected XAI_API_KEY (HTTP 401).")
-    response.raise_for_status()
+    raise_for_xai_status(response)
     body = response.json()
     choices = body.get("choices") or []
     if not choices:

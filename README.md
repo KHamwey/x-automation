@@ -172,7 +172,7 @@ gh secret set LINKEDIN_CLIENT_ID
 gh secret set LINKEDIN_CLIENT_SECRET
 ```
 
-`XAI_MODEL` is not a secret. The workflow uses `grok-3-mini`.
+`XAI_MODEL` is not a secret. The workflow defaults to `grok-4.7`. Set the `XAI_MODEL` repository variable to override it.
 
 ### Schedule
 
