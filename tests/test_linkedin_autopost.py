@@ -502,11 +502,19 @@ def test_example_files_match_defaults():
 def test_workflow_schedule_and_secrets():
     from pathlib import Path
 
-    text = (Path(__file__).resolve().parents[1] / ".github/workflows/linkedin-autopost.yml").read_text(
-        encoding="utf-8"
-    )
-    assert 'cron: "15 13 * * 1-5"' in text
-    assert 'cron: "30 17 * * 1-5"' in text
+    root = Path(__file__).resolve().parents[1]
+    text = (root / ".github/workflows/linkedin-autopost.yml").read_text(encoding="utf-8")
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    # kwade cron is the clock. A GitHub schedule trigger would start late
+    # and land inside the 3-hour spacing window.
+    assert "schedule:" not in text
+    assert "cron:" not in text
+    assert "workflow_dispatch:" in text
+    assert "dry_run:" in text
+    script = "scripts/linkedin-dispatch.sh"
+    assert script in text
+    assert f"15 9 * * 1-5 /home/wadeflavor/projects/x-automation/{script}" in readme
+    assert f"30 13 * * 1-5 /home/wadeflavor/projects/x-automation/{script}" in readme
     assert "secrets.LINKEDIN_TOKEN_JSON" in text
     assert "secrets.XAI_API_KEY" in text
     assert "secrets.LINKEDIN_CLIENT_ID" in text
