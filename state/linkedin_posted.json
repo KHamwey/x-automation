@@ -45,6 +45,15 @@
       "excerpt": "As the Pentagon rethinks CMMC, the Cyber AB is calling for a transition plan that continues the momentum of the program.\n\nMatthew Travis is making that case while the department considers reform. The tension is whether a rethink of CMMC com",
       "post_urn": "urn:li:share:7534696644957634560",
       "posted_at": "2026-12-04T19:13:32+00:00"
+    },
+    {
+      "key": "https://aws.amazon.com/blogs/aws/feed/::5d56ebb9b037b02c7283390bffa0d3adda984f96",
+      "link": "https://aws.amazon.com/blogs/aws/aws-helps-agents-do-more-with-your-data/",
+      "industry": "aws_cloud",
+      "title": "AWS helps agents do more with your data",
+      "excerpt": "Amazon Athena powered by DuckDB, an Aurora PostgreSQL integration with S3 Tables, new Aurora capabilities, and AWS Context are presented as one shift: agents exploring business data economically, accurately, and at scale.\n\nThe architecture ",
+      "post_urn": "urn:li:share:7534754463551610880",
+      "posted_at": "2026-12-04T23:03:19+00:00"
     }
   ]
 }
