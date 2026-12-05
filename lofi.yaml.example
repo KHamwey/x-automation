@@ -1,0 +1,42 @@
+# Copy of the starter lofi.yaml. Actions reads lofi.yaml. Keep them in step
+# when you change a default you want the schedule to use.
+
+defaults:
+  timezone: America/New_York
+  publish_hour: 9
+  publish_minute: 0
+  publish_lead_minutes: 45
+  schedule: true
+  songs_per_video: 1
+  mix_crossfade_seconds: 4
+  short_seconds: 45
+  short_width: 1080
+  short_height: 1920
+  width: 1280
+  height: 720
+  fps: 24
+  preset: veryfast
+  plate_seconds: 8
+  scene_provider: stock
+  stock_order:
+    - pixabay
+    - pexels
+  text_provider: auto
+  generate_music: false
+  music_model: music_v2_5
+  music_seconds: 150
+  crosspost: false
+  synthetic_media: auto
+  made_for_kids: false
+  inbox: local
+  description_footer: |
+    Instrumental jazz for a quiet room.
+  synthetic_line: |
+    The picture was generated.
+  image_model: grok-imagine-image-2.0
+  image_aspect_ratio: "16:9"
+  image_resolution: 1k
+  image_quality: low
+  video_model: grok-imagine-video-1.5-lite
+  video_seconds: 6
+  video_resolution: 480p

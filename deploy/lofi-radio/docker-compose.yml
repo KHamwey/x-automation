@@ -1,0 +1,15 @@
+# Home PC only. GitHub Actions cannot hold a 24/7 stream.
+# Put audio in ./media and, if you have one, scene.mp4 or scene.png.
+# Put YOUTUBE_STREAM_KEY in the repo .env (gitignored). Do not commit it.
+services:
+  radio:
+    image: jrottenberg/ffmpeg:6.1-ubuntu
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      LOFI_RADIO_DIR: /media
+    volumes:
+      - ./radio.sh:/radio.sh:ro
+      - ${LOFI_RADIO_DIR:-./media}:/media:ro
+    entrypoint: ["bash", "/radio.sh"]

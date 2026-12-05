@@ -1,0 +1,19 @@
+# Optional systemd unit for a home PC that does not use Docker.
+# Copy radio.sh, a media folder, and a .env with YOUTUBE_STREAM_KEY to /opt/lofi-radio.
+# The .env file must not be committed.
+[Unit]
+Description=Lofi jazz YouTube radio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lofi-radio
+Environment=LOFI_RADIO_DIR=/opt/lofi-radio/media
+EnvironmentFile=/opt/lofi-radio/.env
+ExecStart=/usr/bin/bash /opt/lofi-radio/radio.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
