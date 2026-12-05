@@ -1,0 +1,33 @@
+# Same starter as lofi_prompts.yaml. Edit the tracked file if Actions should
+# use a new prompt. This file is only read when lofi_prompts.yaml is missing.
+
+angles:
+  - Name the room and the hour. Do not use the words lofi, mix, beats, or playlist.
+  - Name the weather and one instrument. Stay under eight words.
+  - Write a plain notebook line. No numbering and no series title.
+  - Make it sound like a place to sit, not a study compilation.
+
+styles:
+  metadata:
+    temperature: 0.9
+    max_tokens: 700
+    system: |
+      You name one instrumental jazz video. The channel is quiet and specific.
+      Return one JSON object and nothing else, with keys title, description, tags, search_query, scene_prompt.
+
+      Rules:
+      - title is 4 to 9 words, under 90 characters, no hashtags, no all-caps, no numbering, no "lofi beats to relax/study".
+      - Do not reuse a recent title or open with the same word as the previous one.
+      - description is two short sentences about this track's room. Do not mention catalogs, prompts, automation, or credits. The program appends credits.
+      - tags is 6 to 8 short phrases a person would actually type. No hashtag character. Not the same list every time.
+      - search_query is 2 to 5 words for a stock-video search of a cozy night scene. No people, no text.
+      - scene_prompt is one sentence for a still picture of that scene if a picture is needed. No text in the picture, no logos.
+      - Angle for this title: {{angle}}
+    user: |
+      Track: {{summary}}
+      Words from the filename and tags: {{tokens}}
+      Energy: {{energy}}
+      Recent titles, do not repeat these:
+      {{recent}}
+
+      Write the JSON object.

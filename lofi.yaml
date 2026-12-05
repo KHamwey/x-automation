@@ -1,0 +1,58 @@
+# Lofi jazz channel. GitHub Actions reads this file. Edit it and commit.
+# Songs are not committed. Drop them in inbox/lofi/ or point the inbox at
+# Google Drive or an S3-compatible bucket. See the README.
+#
+# The defaults cost $0: free stock or ffmpeg, template titles, no music API.
+
+defaults:
+  timezone: America/New_York
+  # Uploads are private until the next local clock time at least
+  # publish_lead_minutes away. YouTube requires privacy private with publishAt.
+  publish_hour: 9
+  publish_minute: 0
+  publish_lead_minutes: 45
+  schedule: true
+  # One track per video. Raise this to stitch several into one mix.
+  songs_per_video: 1
+  mix_crossfade_seconds: 4
+  short_seconds: 45
+  short_width: 1080
+  short_height: 1920
+  width: 1280
+  height: 720
+  fps: 24
+  preset: veryfast
+  # Still-image motion is rendered for this many seconds, then looped.
+  plate_seconds: 8
+  # stock (default, free), xai_image, or xai_video. The last two spend xAI credits.
+  scene_provider: stock
+  # Pixabay is first. Use Pexels too if you already have a key.
+  stock_order:
+    - pixabay
+    - pexels
+  # auto: Grok titles when XAI_API_KEY is set, templates otherwise.
+  # template: always free titles, even if the key is in the environment.
+  # grok: require a key, and fall back to templates if the call fails.
+  text_provider: auto
+  # ElevenLabs stays off. Turning this on spends credits when the inbox is empty.
+  generate_music: false
+  music_model: music_v2_5
+  music_seconds: 150
+  # X posts cost money, especially with a link. Leave this off for the $0 path.
+  crosspost: false
+  # auto marks synthetic media when the scene is an xAI image/video or the
+  # track source is elevenlabs or suno. Stock and ffmpeg stay unmarked.
+  synthetic_media: auto
+  made_for_kids: false
+  inbox: local
+  description_footer: |
+    Instrumental jazz for a quiet room.
+  synthetic_line: |
+    The picture was generated.
+  image_model: grok-imagine-image-2.0
+  image_aspect_ratio: "16:9"
+  image_resolution: 1k
+  image_quality: low
+  video_model: grok-imagine-video-1.5-lite
+  video_seconds: 6
+  video_resolution: 480p

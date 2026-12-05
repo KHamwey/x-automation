@@ -1,0 +1,140 @@
+# Lofi jazz videos. Public-repo Actions minutes are free.
+#
+# The schedule does not send XAI_API_KEY or ELEVENLABS_API_KEY, and it passes
+# --templates, so a run stays at $0 unless you opt in.
+#
+# Monday, Wednesday, and Friday at 11:30 UTC. That is before 09:00 America/New_York
+# in both standard time and daylight time, which is when lofi.yaml schedules
+# the public publish. A late GitHub start just moves publishAt to the next day.
+#
+# Required to upload: YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN
+# Optional and free: PIXABAY_API_KEY, PEXELS_API_KEY
+# Optional inbox: GOOGLE_SERVICE_ACCOUNT_JSON + LOFI_DRIVE_FOLDER_ID,
+#   or LOFI_S3_ENDPOINT, LOFI_S3_BUCKET, LOFI_S3_ACCESS_KEY_ID, LOFI_S3_SECRET_ACCESS_KEY
+# Paid only if you change lofi.yaml or check "use Grok" on a manual run:
+#   XAI_API_KEY, ELEVENLABS_API_KEY, X_TOKEN_JSON
+
+name: Lofi publish
+
+on:
+  schedule:
+    - cron: "30 11 * * 1,3,5"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Render but do not upload"
+        required: false
+        default: false
+        type: boolean
+      demo:
+        description: "Render the bundled sample only"
+        required: false
+        default: false
+        type: boolean
+      use_grok:
+        description: "Spend xAI credits on the title. Leave off for the $0 path."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lofi-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Render and upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install x-automation
+        run: python -m pip install --upgrade pip && python -m pip install ".[lofi]"
+
+      - name: Note optional free scene keys
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: |
+          if [ -z "${PIXABAY_API_KEY}" ] && [ -z "${PEXELS_API_KEY}" ]; then
+            echo "No PIXABAY_API_KEY or PEXELS_API_KEY. Scenes fall back to ffmpeg motion on the bundled still."
+          fi
+
+      - name: Render
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LOFI_DRIVE_FOLDER_ID: ${{ secrets.LOFI_DRIVE_FOLDER_ID }}
+          LOFI_S3_ENDPOINT: ${{ secrets.LOFI_S3_ENDPOINT }}
+          LOFI_S3_BUCKET: ${{ secrets.LOFI_S3_BUCKET }}
+          LOFI_S3_REGION: ${{ secrets.LOFI_S3_REGION }}
+          LOFI_S3_PREFIX: ${{ secrets.LOFI_S3_PREFIX }}
+          LOFI_S3_ACCESS_KEY_ID: ${{ secrets.LOFI_S3_ACCESS_KEY_ID }}
+          LOFI_S3_SECRET_ACCESS_KEY: ${{ secrets.LOFI_S3_SECRET_ACCESS_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          X_TOKEN_JSON: ${{ secrets.X_TOKEN_JSON }}
+          XAI_API_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.use_grok == true && secrets.XAI_API_KEY || '' }}
+          XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-4.7' }}
+          DEMO: ${{ github.event_name == 'workflow_dispatch' && inputs.demo == true }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
+          USE_GROK: ${{ github.event_name == 'workflow_dispatch' && inputs.use_grok == true }}
+        run: |
+          set -euo pipefail
+          if [ -n "${LOFI_DRIVE_FOLDER_ID}" ] && [ -n "${GOOGLE_SERVICE_ACCOUNT_JSON}" ]; then
+            export LOFI_INBOX=drive
+          elif [ -n "${LOFI_S3_BUCKET}" ]; then
+            export LOFI_INBOX=s3
+          else
+            export LOFI_INBOX=local
+          fi
+          args=()
+          if [ "${DEMO}" = "true" ]; then
+            args+=(--demo)
+          else
+            if [ "${DRY_RUN}" = "true" ]; then
+              args+=(--dry-run)
+            fi
+            if [ "${USE_GROK}" != "true" ]; then
+              args+=(--templates)
+            fi
+          fi
+          python -m x_automation.cli lofi make "${args[@]}"
+
+      - name: Explain a failed run
+        if: failure()
+        run: |
+          echo "::error title=Lofi publish failed::Read the log above. If it says YOUTUBE AUTH FAILURE, run scripts/lofi-auth.sh on your machine and update YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, and YOUTUBE_REFRESH_TOKEN. While the OAuth consent screen is in Testing, the refresh token expires after 7 days."
+
+      - name: Commit upload history
+        if: success()
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/lofi_uploads.json
+          if git diff --staged --quiet; then
+            echo "No upload-history change."
+            exit 0
+          fi
+          git commit -m "chore: record lofi upload history"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
