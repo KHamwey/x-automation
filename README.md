@@ -148,7 +148,7 @@ python -m x_automation.cli linkedin autopost --dry-run
 python -m x_automation.cli linkedin autopost --dry-run --industry fedramp
 ```
 
-7. Publish once from your machine if you want to confirm the API before the schedule takes over:
+7. Publish once from your machine if you want to confirm the API before weekday dispatch takes over:
 
 ```bash
 python -m x_automation.cli linkedin autopost
@@ -176,16 +176,27 @@ gh secret set LINKEDIN_CLIENT_SECRET
 
 ### Schedule
 
-`.github/workflows/linkedin-autopost.yml` runs on weekdays:
+Weekday posts start from cron on kwade, the always-on home machine (the same host that runs `scripts/autopost.sh`). Cron there uses local America/New_York time, so 9:15 AM and 1:30 PM stay on Eastern time through daylight saving. The two runs are 4 hours 15 minutes apart, which clears the 3-hour minimum spacing. The daily cap is still 2 posts per America/New_York day.
 
-| Cron (UTC) | Winter (EST) | Summer (EDT) |
-|------------|--------------|--------------|
-| `15 13 * * 1-5` | 8:15 AM | 9:15 AM |
-| `30 17 * * 1-5` | 12:30 PM | 1:30 PM |
+`scripts/linkedin-dispatch.sh` only starts the GitHub Actions workflow. The post is still published by Actions, which holds `LINKEDIN_TOKEN_JSON` and `XAI_API_KEY`. `gh` on kwade is already authenticated. Install the crontab for that same user. Cron has no desktop session, so `gh auth status` has to succeed non-interactively (token in `~/.config/gh/hosts.yml`, or `GH_TOKEN` in the crontab). Do not commit the token. The script resolves `owner/repo` from `origin`, passes it with `-R`, appends a timestamped line to `data/linkedin-dispatch.log`, and exits nonzero if `gh` cannot start the workflow.
 
-GitHub cron does not follow daylight saving time. Both windows are still morning and midday Eastern, which is when LinkedIn engagement is strongest. GitHub may start a scheduled job late. The 3-hour gap skips a second post if the two runs land on top of each other.
+```bash
+chmod +x scripts/linkedin-dispatch.sh
+# crontab lines (kwade local time is America/New_York):
+# 15 9 * * 1-5 /home/wadeflavor/projects/x-automation/scripts/linkedin-dispatch.sh
+# 30 13 * * 1-5 /home/wadeflavor/projects/x-automation/scripts/linkedin-dispatch.sh
+```
 
-You can run it immediately with **Actions → LinkedIn autopost → Run workflow**. Check "Generate a post without publishing" for a dry run.
+That runs `gh workflow run linkedin-autopost.yml -f dry_run=false` against this repo.
+
+`.github/workflows/linkedin-autopost.yml` is started with `workflow_dispatch`. GitHub's `schedule` cron is left off: it skipped runs and started others hours late, and a late start falls inside the 3-hour spacing window so the on-time dispatch publishes nothing.
+
+Run it by hand with **Actions → LinkedIn autopost → Run workflow**. Check "Generate a post without publishing" for a dry run. From a shell:
+
+```bash
+gh workflow run linkedin-autopost.yml -f dry_run=true
+gh workflow run linkedin-autopost.yml -f dry_run=false
+```
 
 After a successful publish, the workflow commits `state/linkedin_posted.json` so the next run does not repeat the story. That commit needs permission to push to the default branch. If branch protection blocks the GitHub Actions bot, the post can still go out and the job then fails; fix the ruleset (or allow that bot to update `state/linkedin_posted.json`) so the next run does not post the same item again.
 

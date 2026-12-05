@@ -1,9 +1,14 @@
 # Unattended LinkedIn posts. No approval step.
 #
-# Weekdays, twice, aimed at US Eastern engagement hours:
-#   13:15 UTC = 8:15 AM EST / 9:15 AM EDT
-#   17:30 UTC = 12:30 PM EST / 1:30 PM EDT
-# GitHub cron is UTC and does not follow daylight saving time.
+# kwade's cron is the clock. It runs in local America/New_York time and
+# dispatches this workflow on weekdays at 09:15 and 13:30 via
+# scripts/linkedin-dispatch.sh (workflow_dispatch, dry_run=false).
+# Daylight saving stays correct because the host clock is Eastern time.
+#
+# This file has no schedule trigger. GitHub's scheduler skipped runs and
+# started others hours late. A late start falls inside the 3-hour spacing
+# rule, and the on-time dispatch then publishes nothing.
+#
 # Each run publishes at most one post. The daily cap is 2 on an
 # America/New_York day, with at least 3 hours between posts.
 #
@@ -17,9 +22,6 @@
 name: LinkedIn autopost
 
 on:
-  schedule:
-    - cron: "15 13 * * 1-5"
-    - cron: "30 17 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:
