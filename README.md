@@ -35,7 +35,17 @@ Posts must contain the emoji in their text to match. Progress saved to `data/che
 
 ## Drafts (RSS + Grok + Cursor)
 
-Manual posting waits until you approve. `drafts autopost` skips that and posts on its own. Max **3 posts per category per UTC day**. Fetch rotates across categories so the first feed does not starve the rest. After `drafts analytics`, fetch also scales each category's draft budget by engagement.
+Manual posting waits until you approve. `drafts autopost` skips that and posts on its own. The global cap is **3 posts per category per UTC day** (`DRAFTS_DAILY_CAP` in `.env`, otherwise `defaults.daily_publish_cap` in `feeds.yaml`). A category publishes a different number when it sets `daily_publish_cap`, or when it is listed under `defaults.category_caps`. The category key wins over the map, and either one wins over the global cap. Categories without an override stay on the global cap. The example config sets `cnc` to 4 and `motocross` to 2.
+
+```yaml
+defaults:
+  daily_publish_cap: 3
+  category_caps:
+    cnc: 4
+    motocross: 2
+```
+
+`feeds.yaml` is gitignored. An existing local file is left as-is when you pull, so add those keys there (on the category, or under `defaults.category_caps`) for the override to apply. Fetch rotates across categories so the first feed does not starve the rest. After `drafts analytics`, fetch also scales each category's draft budget by engagement.
 
 ```bash
 cp feeds.yaml.example feeds.yaml

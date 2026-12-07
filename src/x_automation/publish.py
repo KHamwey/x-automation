@@ -62,12 +62,13 @@ def published_today(category: str) -> int:
 
 
 def can_publish(category: str, cap: int | None = None) -> bool:
-    limit = cap if cap is not None else get_daily_publish_cap()
+    limit = cap if cap is not None else get_daily_publish_cap(category)
     return published_today(category) < limit
 
 
-def daily_cap() -> int:
-    return get_daily_publish_cap()
+def daily_cap(category: str | None = None) -> int:
+    """Global cap, or that category's cap when one is named."""
+    return get_daily_publish_cap(category)
 
 
 def record_publish(category: str, draft_id: str, x_post_id: str) -> None:
@@ -121,7 +122,6 @@ def run_publish(
     draft_ids: list[str] | None = None,
     daily_cap_override: int | None = None,
 ) -> PublishResult:
-    cap = daily_cap_override if daily_cap_override is not None else daily_cap()
     result = PublishResult()
     rate_limiter = RateLimiter()
 
@@ -149,6 +149,11 @@ def run_publish(
             continue
 
         category = draft.get("category", "unknown")
+        cap = (
+            daily_cap_override
+            if daily_cap_override is not None
+            else get_daily_publish_cap(category)
+        )
         if category_counts.get(category, 0) >= cap:
             result.skipped_cap += 1
             print(

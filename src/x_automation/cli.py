@@ -16,7 +16,7 @@ from x_automation.config import DEFAULT_API_BASE_URL, create_client
 from x_automation.delete import print_summary, run_delete
 from x_automation.drafts import approve_draft, get_draft, list_drafts, reject_draft
 from x_automation.filters import load_tag_map, resolve_emoji_filter
-from x_automation.ingest import print_ingest_summary, run_ingest
+from x_automation.ingest import configured_category_caps, print_ingest_summary, run_ingest
 from x_automation.inbox import import_inbox
 from x_automation.linkedin.auth_flow import run_linkedin_auth
 from x_automation.linkedin.autopost import print_autopost_summary, run_autopost
@@ -321,11 +321,15 @@ def cmd_drafts_stats(_args: argparse.Namespace) -> int:
     cap = get_daily_cap()
     counts = stats_today()
     print(f"\nDaily publish cap: {cap} per category (UTC day)")
+    overrides = configured_category_caps()
+    if overrides:
+        shown = ", ".join(f"{name}={limit}" for name, limit in sorted(overrides.items()))
+        print(f"  Overrides: {shown}")
     if not counts:
         print("  No publishes today.")
     else:
         for category, count in sorted(counts.items()):
-            print(f"  {category}: {count}/{cap}")
+            print(f"  {category}: {count}/{get_daily_cap(category)}")
     summary = top_category_summary()
     if summary:
         print(

@@ -1,6 +1,13 @@
 defaults:
   # Posts per category per UTC day. The cron runs three times a day.
+  # A category's own daily_publish_cap wins over category_caps. Either one
+  # wins over this number and over DRAFTS_DAILY_CAP. Other categories stay here.
   daily_publish_cap: 3
+  # Applies when the category exists. This starter file has motocross and
+  # does not list a cnc feed; a local feeds.yaml that has cnc uses 4.
+  category_caps:
+    cnc: 4
+    motocross: 2
   # Rotate across categories so the first feed does not consume the whole run.
   max_drafts_per_fetch: 14
   max_drafts_per_category: 2

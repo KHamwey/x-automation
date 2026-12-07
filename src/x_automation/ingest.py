@@ -39,22 +39,88 @@ def load_feeds_config(path: Path | None = None) -> dict[str, Any]:
         return yaml.safe_load(f) or {}
 
 
-def get_daily_publish_cap() -> int:
-    """Resolve daily cap: DRAFTS_DAILY_CAP env > feeds.yaml defaults > 3."""
+def get_daily_publish_cap(
+    category: str | None = None,
+    *,
+    config: dict[str, Any] | None = None,
+) -> int:
+    """Resolve the daily publish cap for one category.
+
+    A category override wins over the global cap. The override is
+    ``categories.<name>.daily_publish_cap``, then ``defaults.category_caps``.
+    The global cap is ``DRAFTS_DAILY_CAP``, then ``defaults.daily_publish_cap``,
+    then 3. Categories with no override keep that global cap.
+    """
+    loaded = _feeds_config(config)
+    if category:
+        override = _category_cap_override(loaded, str(category))
+        if override is not None:
+            return override
+    return _global_daily_publish_cap(loaded)
+
+
+def _feeds_config(config: dict[str, Any] | None) -> dict[str, Any]:
+    if config is not None:
+        return config
+    try:
+        loaded = load_feeds_config()
+    except FileNotFoundError:
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _category_cap_override(config: dict[str, Any], category: str) -> int | None:
+    """Category ``daily_publish_cap``, then ``defaults.category_caps``."""
+    categories = config.get("categories") or {}
+    if isinstance(categories, dict):
+        category_cfg = categories.get(category)
+        if isinstance(category_cfg, dict) and "daily_publish_cap" in category_cfg:
+            value = category_cfg.get("daily_publish_cap")
+            if value is not None:
+                return int(value)
+    defaults = config.get("defaults") or {}
+    if not isinstance(defaults, dict):
+        return None
+    caps = defaults.get("category_caps") or {}
+    if isinstance(caps, dict) and category in caps and caps.get(category) is not None:
+        return int(caps[category])
+    return None
+
+
+def configured_category_caps(
+    config: dict[str, Any] | None = None,
+) -> dict[str, int]:
+    """Explicit per-category caps. A category key wins over the map."""
+    loaded = _feeds_config(config)
+    found: dict[str, int] = {}
+    defaults = loaded.get("defaults") or {}
+    caps = defaults.get("category_caps") if isinstance(defaults, dict) else None
+    if isinstance(caps, dict):
+        for name, value in caps.items():
+            if value is not None:
+                found[str(name)] = int(value)
+    categories = loaded.get("categories") or {}
+    if isinstance(categories, dict):
+        for name, category_cfg in categories.items():
+            if (
+                isinstance(category_cfg, dict)
+                and category_cfg.get("daily_publish_cap") is not None
+            ):
+                found[str(name)] = int(category_cfg["daily_publish_cap"])
+    return found
+
+
+def _global_daily_publish_cap(config: dict[str, Any]) -> int:
+    """DRAFTS_DAILY_CAP, then feeds.yaml defaults, then 3."""
     from x_automation.config import DEFAULT_DAILY_PUBLISH_CAP, get_env
 
     env_cap = get_env("DRAFTS_DAILY_CAP")
     if env_cap:
         return int(env_cap)
-    try:
-        config = load_feeds_config()
-        return int(
-            (config.get("defaults") or {}).get(
-                "daily_publish_cap", DEFAULT_DAILY_PUBLISH_CAP
-            )
-        )
-    except FileNotFoundError:
+    defaults = config.get("defaults") or {}
+    if not isinstance(defaults, dict):
         return DEFAULT_DAILY_PUBLISH_CAP
+    return int(defaults.get("daily_publish_cap", DEFAULT_DAILY_PUBLISH_CAP))
 
 
 def _load_seen() -> set[str]:
