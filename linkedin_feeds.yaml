@@ -111,6 +111,8 @@ industries:
         include_url: true
       - url: https://www.theregister.com/headlines.atom
         include_url: true
+      - url: https://blog.google/rss/
+        include_url: true
 
   aws_cloud:
     enabled: true
