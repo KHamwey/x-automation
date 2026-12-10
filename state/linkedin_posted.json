@@ -99,6 +99,15 @@
       "excerpt": "VA is not changing its security expectations of cloud service providers. Its cloud security memo is a mythbuster, not a new policy.\n\nFederal News Network reports that the department wants to bring down barriers to new technology while those",
       "post_urn": "urn:li:share:7536497763232985089",
       "posted_at": "2026-12-09T18:30:21+00:00"
+    },
+    {
+      "key": "https://aws.amazon.com/blogs/aws/feed/::6ddbba8d80cf5717e08c98c0a5c1063fa7122015",
+      "link": "https://aws.amazon.com/blogs/aws/aws-builds-for-more-ambitious-agents/",
+      "industry": "aws_cloud",
+      "title": "AWS builds for more ambitious agents",
+      "excerpt": "At re:Invent, AWS treated ambitious agents as an infrastructure problem, announcing Amazon Ergo, AWS Greenlight, and new Bedrock, Graviton5, and Trainium capabilities aimed at quality, cost, and control at scale. https://aws.amazon.com/blog",
+      "post_urn": "urn:li:share:7536795796579479552",
+      "posted_at": "2026-12-10T14:15:22+00:00"
     }
   ]
 }
