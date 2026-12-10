@@ -1,4 +1,4 @@
-"""Scoring and engagement-weight math. No network."""
+"""Engagement scoring and the per-category report. No network."""
 
 from __future__ import annotations
 
@@ -11,10 +11,9 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from x_automation.analytics import (  # noqa: E402
-    category_weights,
-    draft_budget,
+    _assemble_engagement,
     next_metric_fields,
-    order_categories,
+    ranked_rows,
     score_post,
 )
 
@@ -42,103 +41,31 @@ class ScorePostTests(unittest.TestCase):
         self.assertEqual(score_post({"bookmark_count": 40}), 0)
 
 
-class WeightTests(unittest.TestCase):
-    def test_samples_under_three_stay_neutral(self) -> None:
-        weights = category_weights(
-            {
-                "news": [100, 100],
-                "comedy": [],
-            }
+class ReportTests(unittest.TestCase):
+    def test_report_ranks_categories_by_mean_without_weights(self) -> None:
+        tweets = {
+            "1": {"id": "1", "public_metrics": {"like_count": 4}},
+            "2": {"id": "2", "public_metrics": {"like_count": 1}},
+        }
+        engagement = _assemble_engagement(
+            grouped={
+                "cnc": [{"x_post_id": "1", "category": "cnc"}],
+                "news": [{"x_post_id": "2", "category": "news"}],
+            },
+            ordered_ids=["1", "2"],
+            tweets_by_id=tweets,
+            feed_categories=["news", "cnc", "drones"],
+            fields_used=["public_metrics"],
+            notes=[],
         )
-        self.assertEqual(weights["news"], 1.0)
-        self.assertEqual(weights["comedy"], 1.0)
-
-    def test_weight_is_category_mean_over_median_mean(self) -> None:
-        weights = category_weights(
-            {
-                "low": [0, 10, 20],
-                "high": [30, 30, 30],
-            }
-        )
-        self.assertEqual(weights["low"], 0.5)
-        self.assertEqual(weights["high"], 1.5)
-
-    def test_weights_clamp_between_half_and_double(self) -> None:
-        weights = category_weights(
-            {
-                "tiny": [1, 1, 1],
-                "mid": [10, 10, 10],
-                "huge": [1000, 1000, 1000],
-            }
-        )
-        self.assertEqual(weights["tiny"], 0.5)
-        self.assertEqual(weights["mid"], 1.0)
-        self.assertEqual(weights["huge"], 2.0)
-
-    def test_small_samples_do_not_move_the_median(self) -> None:
-        weights = category_weights(
-            {
-                "established": [10, 10, 10],
-                "other": [30, 30, 30],
-                "new": [1000],
-            }
-        )
-        self.assertEqual(weights["established"], 0.5)
-        self.assertEqual(weights["other"], 1.5)
-        self.assertEqual(weights["new"], 1.0)
-
-    def test_even_number_of_means_uses_the_average_of_the_middle(self) -> None:
-        weights = category_weights(
-            {
-                "a": [10, 10, 10],
-                "b": [20, 20, 20],
-                "c": [30, 30, 30],
-                "d": [40, 40, 40],
-            }
-        )
-        self.assertAlmostEqual(weights["a"], 0.5)
-        self.assertAlmostEqual(weights["b"], 0.8)
-        self.assertAlmostEqual(weights["c"], 1.2)
-        self.assertAlmostEqual(weights["d"], 1.6)
-
-    def test_zero_means_stay_neutral_and_a_spike_takes_the_ceiling(self) -> None:
-        weights = category_weights(
-            {
-                "flat": [0, 0, 0],
-                "flat2": [0, 0, 0],
-                "spike": [9, 9, 9],
-            }
-        )
-        self.assertEqual(weights["flat"], 1.0)
-        self.assertEqual(weights["flat2"], 1.0)
-        self.assertEqual(weights["spike"], 2.0)
-
-    def test_one_qualified_category_is_its_own_median(self) -> None:
-        self.assertEqual(category_weights({"only": [5, 5, 5]})["only"], 1.0)
-
-    def test_higher_weight_is_ordered_first(self) -> None:
-        ordered = order_categories(
-            ["news", "comedy", "cycling"],
-            {"news": 1.0, "comedy": 2.0, "cycling": 1.0},
-        )
-        self.assertEqual(ordered, ["comedy", "news", "cycling"])
-
-
-class DraftBudgetTests(unittest.TestCase):
-    def test_neutral_weight_keeps_the_base_budget(self) -> None:
-        self.assertEqual(draft_budget(2, 1.0), 2)
-
-    def test_budget_never_drops_to_zero(self) -> None:
-        self.assertEqual(draft_budget(2, 0.1), 1)
-        self.assertEqual(draft_budget(1, 0.5), 1)
-
-    def test_budget_caps_at_double_the_base(self) -> None:
-        self.assertEqual(draft_budget(2, 2.0), 4)
-        self.assertEqual(draft_budget(2, 5.0), 4)
-
-    def test_budget_rounds_to_the_nearest_draft(self) -> None:
-        self.assertEqual(draft_budget(2, 1.2), 2)
-        self.assertEqual(draft_budget(2, 1.4), 3)
+        rows = ranked_rows(engagement)
+        self.assertEqual([row["category"] for row in rows], ["cnc", "news", "drones"])
+        self.assertEqual(rows[0]["sample_size"], 1)
+        self.assertEqual(rows[2]["sample_size"], 0)
+        for row in rows:
+            self.assertNotIn("weight", row)
+            self.assertNotIn("budget", row)
+        self.assertNotIn("weight", engagement["categories"]["cnc"])
 
 
 class MetricFallbackTests(unittest.TestCase):

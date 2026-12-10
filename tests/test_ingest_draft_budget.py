@@ -67,7 +67,6 @@ class _Env:
             ("x_automation.ingest.SEEN_RSS_PATH", root / "seen.json"),
             ("x_automation.drafts.DRAFTS_PATH", self.drafts_path),
             ("x_automation.publish.PUBLISH_LOG_PATH", log_path),
-            ("x_automation.analytics.ENGAGEMENT_PATH", root / "engagement.json"),
         ):
             self.stack.enter_context(patch(target, value))
         self.stack.enter_context(
