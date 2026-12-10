@@ -21,6 +21,7 @@ from x_automation.inbox import import_inbox
 from x_automation.linkedin.auth_flow import run_linkedin_auth
 from x_automation.linkedin.autopost import print_autopost_summary, run_autopost
 from x_automation.linkedin.errors import LinkedInAuthError
+from x_automation.maintenance import maintenance_settings, print_maintenance_summary, run_maintenance
 from x_automation.publish import daily_cap as get_daily_cap
 from x_automation.publish import print_publish_summary, run_publish, stats_today
 
@@ -93,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     list_p = drafts_sub.add_parser("list", help="List drafts")
     list_p.add_argument(
         "--status",
-        choices=["pending", "approved", "rejected", "published"],
+        choices=["pending", "approved", "rejected", "published", "expired"],
         help="Filter by status",
     )
     list_p.set_defaults(func=cmd_drafts_list)
@@ -276,8 +277,31 @@ def cmd_drafts_reject(args: argparse.Namespace) -> int:
         return 1
 
 
+# Exit codes for `drafts autopost`, read by scripts/autopost.sh.
+EXIT_OK = 0
+EXIT_ERRORS = 1
+EXIT_X_CREDITS = 3
+
+
+def _run_draft_maintenance(*, dry_run: bool) -> None:
+    """Expire stale approved drafts and prune old ones. Skipped on dry runs."""
+    if dry_run:
+        return
+    from x_automation.ingest import load_feeds_config
+
+    try:
+        config = load_feeds_config()
+    except FileNotFoundError:
+        config = {}
+    max_age_hours, retention_days = maintenance_settings(config)
+    print_maintenance_summary(
+        run_maintenance(approved_max_age_hours=max_age_hours, retention_days=retention_days)
+    )
+
+
 def cmd_drafts_autopost(args: argparse.Namespace) -> int:
     try:
+        _run_draft_maintenance(dry_run=args.dry_run)
         ingest = run_ingest(use_grok=not args.no_grok)
         print_ingest_summary(ingest)
         for draft_id in ingest.created_ids:
@@ -293,8 +317,10 @@ def cmd_drafts_autopost(args: argparse.Namespace) -> int:
         print_publish_summary(result, execute=not args.dry_run)
         if args.dry_run:
             print("\nDry run. Cron calls this command without --dry-run.")
+        if result.credits_exhausted:
+            return EXIT_X_CREDITS
         failed = ingest.errors + result.errors
-        return 0 if failed == 0 else 1
+        return EXIT_OK if failed == 0 else EXIT_ERRORS
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
