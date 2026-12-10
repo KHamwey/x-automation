@@ -11,6 +11,13 @@ defaults:
   # Rotate across categories so the first feed does not consume the whole run.
   max_drafts_per_fetch: 14
   max_drafts_per_category: 2
+  # Drafts one category may create in a single ingest run. Optional.
+  # categories.<name>.max_drafts_per_run wins over this map; categories not
+  # listed use max_drafts_per_category. An explicit value is not scaled by
+  # engagement weights. max_drafts_per_fetch still caps the whole run, so
+  # keep it at or above the sum of the per-category budgets you want.
+  # category_draft_caps:
+  #   cnc: 3
 
 categories:
   news:

@@ -24,6 +24,7 @@ class IngestResult:
     skipped_seen: int = 0
     skipped_duplicate: int = 0
     skipped_filtered: int = 0
+    skipped_capped: int = 0
     errors: int = 0
     error_details: list[str] = field(default_factory=list)
     created_ids: list[str] = field(default_factory=list)
@@ -288,18 +289,35 @@ def run_ingest(
         if created >= max_drafts:
             break
         category_cfg = categories[category_name]
+        room = category_publish_room(category_name, config=config)
+        if room < 1:
+            result.skipped_capped += 1
+            print(
+                f"  [skip] '{category_name}' has no publish room left today "
+                f"(daily cap, posts already out, or approved drafts waiting); "
+                f"no new drafts."
+            )
+            continue
         tag = category_cfg.get("tag", "")
         static_hashtags = [str(tag_name) for tag_name in (category_cfg.get("hashtags") or [])]
         engagement = resolve_engagement(category_cfg, defaults)
         grok_style = category_cfg.get("grok_style", "news_brief")
         voice = category_voice_name(category_cfg)
         feeds = category_cfg.get("feeds") or []
-        category_budget = _category_draft_budget(
-            per_category,
-            max_drafts - created,
-            weight=weights.get(category_name, 1.0),
-            use_preferences=use_preferences,
-        )
+        explicit_cap = _explicit_category_draft_cap(config, category_name)
+        if explicit_cap is not None:
+            # An explicit per-category draft cap replaces the base budget and
+            # is not scaled by engagement weights.
+            category_budget = min(explicit_cap, max_drafts - created)
+        else:
+            category_budget = _category_draft_budget(
+                per_category,
+                max_drafts - created,
+                weight=weights.get(category_name, 1.0),
+                use_preferences=use_preferences,
+            )
+        # Never draft more than the category can still publish today.
+        category_budget = min(category_budget, room)
         fetch_limit = max(category_budget * 4, 8)
 
         queues: list[tuple[bool, list[FeedItem]]] = []
@@ -403,6 +421,55 @@ def run_ingest(
 
     _save_seen(seen)
     return result
+
+
+def _explicit_category_draft_cap(
+    config: dict[str, Any], category: str
+) -> int | None:
+    """Drafts one category may create in one ingest run, if configured.
+
+    ``categories.<name>.max_drafts_per_run`` wins over
+    ``defaults.category_draft_caps``. ``None`` means no explicit value, so
+    the caller falls back to ``defaults.max_drafts_per_category``.
+    """
+    categories = config.get("categories") or {}
+    if isinstance(categories, dict):
+        category_cfg = categories.get(category)
+        if (
+            isinstance(category_cfg, dict)
+            and category_cfg.get("max_drafts_per_run") is not None
+        ):
+            return max(0, int(category_cfg["max_drafts_per_run"]))
+    defaults = config.get("defaults") or {}
+    caps = defaults.get("category_draft_caps") if isinstance(defaults, dict) else None
+    if isinstance(caps, dict) and caps.get(category) is not None:
+        return max(0, int(caps[category]))
+    return None
+
+
+def _approved_backlog(category: str) -> int:
+    """Approved drafts in ``category`` that have not been published yet."""
+    from x_automation.drafts import list_drafts
+
+    return sum(
+        1 for draft in list_drafts("approved") if draft.get("category") == category
+    )
+
+
+def category_publish_room(
+    category: str, *, config: dict[str, Any] | None = None
+) -> int:
+    """Posts ``category`` can still publish today (UTC day).
+
+    Daily publish cap minus posts already published today minus approved
+    drafts still waiting to publish. Never negative. Uses the same UTC-day
+    count and cap resolution as the publisher.
+    """
+    from x_automation.publish import published_today
+
+    cap = get_daily_publish_cap(category, config=config)
+    room = cap - published_today(category) - _approved_backlog(category)
+    return max(0, room)
 
 
 def _category_draft_budget(
@@ -516,6 +583,7 @@ def print_ingest_summary(result: IngestResult) -> None:
     print(f"  Skipped (seen):    {result.skipped_seen}")
     print(f"  Skipped (dup):     {result.skipped_duplicate}")
     print(f"  Skipped (filter):  {result.skipped_filtered}")
+    print(f"  Skipped (capped):  {result.skipped_capped}")
     print(f"  Errors:            {result.errors}")
     if result.error_details:
         for detail in result.error_details[:10]:

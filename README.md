@@ -47,6 +47,20 @@ defaults:
 
 `feeds.yaml` is gitignored. An existing local file is left as-is when you pull, so add those keys there (on the category, or under `defaults.category_caps`) for the override to apply. Fetch rotates across categories so the first feed does not starve the rest. After `drafts analytics`, fetch also scales each category's draft budget by engagement.
 
+**Drafts per category per run.** Fetch creates at most `defaults.max_drafts_per_category` drafts per category each run. To let one category create more, set `defaults.category_draft_caps` (a map) or `categories.<name>.max_drafts_per_run` (on the category). The category key wins over the map. An explicit value replaces the base budget and is not scaled by engagement weights. `defaults.max_drafts_per_fetch` is still the ceiling for the whole run and is shared by all categories in order, so set it at or above the sum of the budgets you want, or later categories get nothing.
+
+**Skipping capped categories.** Before fetching a category, ingest checks how many posts it can still publish today (UTC day): its daily publish cap, minus posts already published today, minus approved drafts still waiting to publish. If that is zero, for example a category with a cap of 0 or one that already hit its cap, ingest creates no drafts for it and logs `[skip]`. A category's draft budget is also trimmed to that remaining room, so drafts do not pile up as approved-but-unpublished.
+
+```yaml
+defaults:
+  category_caps:
+    cnc: 9
+    news: 0
+  category_draft_caps:
+    cnc: 3
+  max_drafts_per_fetch: 12
+```
+
 ```bash
 cp feeds.yaml.example feeds.yaml
 cp prompts.yaml.example prompts.yaml
