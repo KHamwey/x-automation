@@ -2,7 +2,8 @@
 
 The tracked ``linkedin_feeds.yaml`` is what GitHub Actions reads. The
 ``.example`` file is the same starter. A missing real file falls back to
-the example so a fresh checkout still runs.
+the example so a fresh checkout still runs. ``linkedin_prompts.yaml`` is
+tracked and has no separate example copy.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ from x_automation.config import DATA_DIR, PROJECT_ROOT, get_env
 LINKEDIN_FEEDS_PATH = PROJECT_ROOT / "linkedin_feeds.yaml"
 LINKEDIN_FEEDS_EXAMPLE_PATH = PROJECT_ROOT / "linkedin_feeds.yaml.example"
 LINKEDIN_PROMPTS_PATH = PROJECT_ROOT / "linkedin_prompts.yaml"
-LINKEDIN_PROMPTS_EXAMPLE_PATH = PROJECT_ROOT / "linkedin_prompts.yaml.example"
 LINKEDIN_TOKEN_PATH = DATA_DIR / "linkedin_token.json"
 LINKEDIN_STATE_PATH = PROJECT_ROOT / "state" / "linkedin_posted.json"
 
@@ -60,9 +60,9 @@ def load_linkedin_config(path: Path | None = None) -> dict[str, Any]:
 
 
 def load_linkedin_prompts(path: Path | None = None) -> dict[str, Any]:
-    prompts_path = path or resolve_config_file(
-        LINKEDIN_PROMPTS_PATH, LINKEDIN_PROMPTS_EXAMPLE_PATH, "prompts config"
-    )
+    prompts_path = path or LINKEDIN_PROMPTS_PATH
+    if not prompts_path.exists():
+        raise FileNotFoundError(f"LinkedIn prompts config not found: {prompts_path}.")
     return load_yaml(prompts_path)
 
 

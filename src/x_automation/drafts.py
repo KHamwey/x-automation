@@ -207,17 +207,6 @@ def _fit_suffix(body: str, tokens: list[str], *, limit: int) -> str:
     return f"{body} {' '.join(fitted)}"
 
 
-def append_hashtags(text: str, hashtags: list[str] | None, *, limit: int = 280) -> str:
-    """Append hashtags, keeping the post inside X's length limit.
-
-    Always preserves the post body (truncated to ``limit`` if needed). Hashtags
-    are included in order while they fit; leftover tags are dropped rather than
-    replacing the body.
-    """
-    body = text.strip()
-    return _fit_suffix(body, _prepare_hashtags(body, hashtags), limit=limit)
-
-
 def move_leading_mentions(text: str) -> str:
     """Move a leading @mention off the first character.
 
@@ -276,7 +265,7 @@ def compose_post_text(
     """Build the final post: emoji, body, @mentions, then hashtags.
 
     Mentions are capped and never placed first. Suffixes that do not fit are
-    dropped the same way as ``append_hashtags``; they do not replace the body.
+    dropped in order when they do not fit; they never replace the body.
     """
     body = move_leading_mentions(ensure_tag_prefix(text, tag_emoji))
     if not body.strip():

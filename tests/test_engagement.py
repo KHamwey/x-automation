@@ -15,9 +15,7 @@ from unittest.mock import patch
 import yaml
 
 from x_automation.drafts import (
-    append_hashtags,
     compose_post_text,
-    ensure_tag_prefix,
     select_hashtags,
     strip_generated_tags,
 )
@@ -86,11 +84,10 @@ class HashtagSelectionTests(unittest.TestCase):
 
 
 class LengthTrimmingTests(unittest.TestCase):
-    def test_compose_without_mentions_matches_append_hashtags(self) -> None:
-        text = "Hello world"
+    def test_compose_without_mentions_appends_hashtags(self) -> None:
         self.assertEqual(
-            compose_post_text(text, "", ["news", "tech"]),
-            append_hashtags(ensure_tag_prefix(text, ""), ["news", "tech"]),
+            compose_post_text("Hello world", "", ["news", "tech"]),
+            "Hello world #news #tech",
         )
 
     def test_mentions_follow_the_body_and_stay_within_limit(self) -> None:

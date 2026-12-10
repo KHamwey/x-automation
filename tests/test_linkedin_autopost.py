@@ -488,15 +488,21 @@ def test_shipped_config_covers_owner_industries():
 
 
 def test_example_files_match_defaults():
+    """The starter feeds file holds the same settings as the tracked one.
+
+    Compared as parsed YAML so comments and formatting can differ.
+    """
     from pathlib import Path
 
+    import yaml
+
     root = Path(__file__).resolve().parents[1]
-    assert (root / "linkedin_feeds.yaml").read_text(encoding="utf-8") == (
-        root / "linkedin_feeds.yaml.example"
-    ).read_text(encoding="utf-8")
-    assert (root / "linkedin_prompts.yaml").read_text(encoding="utf-8") == (
-        root / "linkedin_prompts.yaml.example"
-    ).read_text(encoding="utf-8")
+
+    def parsed(name):
+        return yaml.safe_load((root / name).read_text(encoding="utf-8"))
+
+    assert parsed("linkedin_feeds.yaml") == parsed("linkedin_feeds.yaml.example")
+    assert not (root / "linkedin_prompts.yaml.example").exists()
 
 
 def test_workflow_schedule_and_secrets():

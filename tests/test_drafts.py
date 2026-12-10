@@ -1,10 +1,15 @@
-"""Unit tests for draft helpers."""
+"""Unit tests for draft hashtag fitting (via compose_post_text)."""
 
 from __future__ import annotations
 
 import unittest
 
-from x_automation.drafts import append_hashtags
+from x_automation.drafts import compose_post_text
+
+
+def append_hashtags(text, hashtags, *, limit=280):
+    """Hashtag-only path of the production composer (no emoji, no mentions)."""
+    return compose_post_text(text, "", hashtags, limit=limit)
 
 
 class AppendHashtagsTests(unittest.TestCase):
