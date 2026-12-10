@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Cron entry point on kwade. Starts the LinkedIn autopost GitHub Actions
 # workflow. Posting stays in Actions, where the secrets live.
+# Before dispatching, it checks how the previous workflow run ended. A
+# failed run is logged as "ALERT previous run ..." and written to
+# data/linkedin-dispatch.alert (LINKEDIN_DISPATCH_ALERT overrides the path)
+# so a health check can find it. A successful previous run removes the file.
+# The check never blocks the dispatch.
 # Schedule (America/New_York, weekdays; cron already runs in local ET):
 #   15 9 * * 1-5  /home/wadeflavor/projects/x-automation/scripts/linkedin-dispatch.sh
 #   30 13 * * 1-5 /home/wadeflavor/projects/x-automation/scripts/linkedin-dispatch.sh
@@ -23,8 +28,49 @@ repo_slug_from_url() {
   printf '%s\n' "$url"
 }
 
+# Run gh with a timeout when `timeout` exists.
+run_gh() {
+  local seconds="$1"
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$seconds" "$gh" "$@"
+  else
+    "$gh" "$@"
+  fi
+}
+
+# Log how the previous run of $workflow ended and keep $alert in sync.
+check_previous_run() {
+  local info id run_status conclusion url
+  if ! info="$(run_gh 30 run list --workflow "$workflow" -R "$repo" -L 1 \
+      --json databaseId,status,conclusion,url \
+      --jq '.[0] | "\(.databaseId)|\(.status)|\(.conclusion)|\(.url)"' 2>&1)"; then
+    _log "previous run check failed: ${info//$'\n'/ }"
+    return 0
+  fi
+  if [[ -z "$info" || "$info" == "null|null|null|null" ]]; then
+    _log "previous run: none found"
+    return 0
+  fi
+  IFS='|' read -r id run_status conclusion url <<<"$info"
+  case "$conclusion" in
+    success)
+      _log "previous run $id ok"
+      rm -f "$alert"
+      ;;
+    failure|cancelled|timed_out|startup_failure|action_required)
+      _log "ALERT previous run $id concluded $conclusion: $url"
+      printf '%s previous run %s concluded %s: %s\n' \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$id" "$conclusion" "$url" > "$alert"
+      ;;
+    *)
+      _log "previous run $id status=$run_status conclusion=${conclusion:-none}"
+      ;;
+  esac
+}
+
 main() {
-  local root log lock origin repo workflow gh output status flat
+  local root log lock origin repo workflow gh output status flat alert
   root="$(cd "$(dirname "$0")/.." && pwd)"
   cd "$root"
   mkdir -p "$root/data"
@@ -40,6 +86,8 @@ main() {
   # data/ is gitignored. LINKEDIN_DISPATCH_LOG overrides the path.
   log="${LINKEDIN_DISPATCH_LOG:-$root/data/linkedin-dispatch.log}"
   mkdir -p "$(dirname "$log")"
+
+  alert="${LINKEDIN_DISPATCH_ALERT:-$root/data/linkedin-dispatch.alert}"
 
   _log() {
     printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$log"
@@ -69,13 +117,11 @@ main() {
   fi
 
   workflow="linkedin-autopost.yml"
+  check_previous_run
+
   output=""
   status=0
-  if command -v timeout >/dev/null 2>&1; then
-    output="$(timeout 60 "$gh" workflow run "$workflow" -f dry_run=false -R "$repo" 2>&1)" || status=$?
-  else
-    output="$("$gh" workflow run "$workflow" -f dry_run=false -R "$repo" 2>&1)" || status=$?
-  fi
+  output="$(run_gh 60 workflow run "$workflow" -f dry_run=false -R "$repo" 2>&1)" || status=$?
 
   flat="${output//$'\n'/ }"
   if [[ "$status" -eq 0 ]]; then
