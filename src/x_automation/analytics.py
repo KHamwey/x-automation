@@ -1,13 +1,13 @@
-"""Engagement scores and category draft weights.
+"""Engagement report per category (``drafts analytics``).
 
 Loads ``data/publish_log.json`` and looks up those post IDs only
 (``GET /2/tweets?ids=...``, batches of 100). Does not walk the timeline.
+Each lookup is a billed X read.
 
 Score = likes + 2*reposts + 2*replies + 3*quotes, plus impressions/100
 when an impression count is present. Category score is the mean of its
-post scores. Categories with fewer than 3 scored posts keep weight 1.0.
-Otherwise weight = category mean / median of those means, clamped to
-0.5–2.0. Results are written to ``data/engagement.json``.
+post scores. The report is printed only; it does not change how drafts are
+fetched or published (per-category caps in feeds.yaml do that).
 """
 
 from __future__ import annotations
@@ -21,18 +21,13 @@ import yaml
 from xdk import Client
 
 from x_automation.config import (
-    ENGAGEMENT_PATH,
     FEEDS_PATH,
     OWNED_READ_COST,
     PUBLISH_LOG_PATH,
     apply_auth_headers,
-    ensure_data_dir,
 )
 from x_automation.rate_limit import RateLimiter
 
-MIN_POSTS_FOR_WEIGHT = 3
-WEIGHT_FLOOR = 0.5
-WEIGHT_CEILING = 2.0
 LOOKUP_BATCH_SIZE = 100
 METRIC_FIELDS = ("public_metrics", "organic_metrics", "non_public_metrics")
 PRIVATE_METRIC_FIELDS = ("organic_metrics", "non_public_metrics")
@@ -47,7 +42,6 @@ class AnalyticsResult:
     posts_requested: int = 0
     estimated_cost: float = 0.0
     fallback_notes: list[str] = field(default_factory=list)
-    max_drafts_per_category: int = 2
 
 
 def score_post(
@@ -74,126 +68,16 @@ def mean_score(scores: list[float]) -> float:
     return sum(scores) / len(scores)
 
 
-def median(values: list[float]) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    mid = len(ordered) // 2
-    if len(ordered) % 2 == 1:
-        return float(ordered[mid])
-    return (float(ordered[mid - 1]) + float(ordered[mid])) / 2
-
-
-def category_weights(scores_by_category: dict[str, list[float]]) -> dict[str, float]:
-    """Map each category to a draft-budget weight.
-
-    Samples under 3 posts (including empty categories) stay at 1.0 and do
-    not affect the median. Qualified weights are category mean / median of
-    those means, clamped to 0.5–2.0. A non-positive median cannot be a
-    divisor: zero means stay at 1.0 and any positive mean takes the ceiling.
-    """
-    qualified_means: list[float] = []
-    means: dict[str, float] = {}
-    for category, scores in scores_by_category.items():
-        means[category] = mean_score(scores)
-        if len(scores) >= MIN_POSTS_FOR_WEIGHT:
-            qualified_means.append(means[category])
-
-    median_mean = median(qualified_means) if qualified_means else 0.0
-    weights: dict[str, float] = {}
-    for category, scores in scores_by_category.items():
-        if len(scores) < MIN_POSTS_FOR_WEIGHT:
-            weights[category] = 1.0
-            continue
-        weights[category] = _weight_from_mean(means[category], median_mean)
-    return weights
-
-
-def draft_budget(max_drafts_per_category: int, weight: float) -> int:
-    """Turn a weight into a per-category draft cap. Never returns zero."""
-    base = max(int(max_drafts_per_category), 1)
-    upper = base * 2
-    raw = round(base * weight)
-    if raw < 1:
-        return 1
-    if raw > upper:
-        return upper
-    return int(raw)
-
-
-def order_categories(names: list[str], weights: dict[str, float]) -> list[str]:
-    """Highest weight first. Equal weights keep their existing order."""
-    indexed = list(enumerate(names))
-    indexed.sort(key=lambda item: (-weights.get(item[1], 1.0), item[0]))
-    return [name for _, name in indexed]
-
-
-def load_category_weights() -> dict[str, float]:
-    """Weights from the last analytics run. Missing file yields an empty map."""
-    data = load_engagement()
-    if not data:
-        return {}
-    weights: dict[str, float] = {}
-    for name, info in (data.get("categories") or {}).items():
-        if not isinstance(info, dict):
-            continue
-        try:
-            weights[str(name)] = float(info.get("weight", 1.0))
-        except (TypeError, ValueError):
-            weights[str(name)] = 1.0
-    return weights
-
-
-def load_engagement() -> dict[str, Any] | None:
-    if not ENGAGEMENT_PATH.exists():
-        return None
-    try:
-        with ENGAGEMENT_PATH.open(encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, json.JSONDecodeError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def top_category_summary() -> dict[str, Any] | None:
-    """Highest-mean category, or None when no engagement file or scored posts."""
-    data = load_engagement()
-    if not data:
-        return None
-    ranked: list[dict[str, Any]] = []
-    for name, info in (data.get("categories") or {}).items():
-        if not isinstance(info, dict):
-            continue
-        try:
-            sample = int(info.get("sample_size") or 0)
-            if sample < 1 or info.get("mean_score") is None:
-                continue
-            ranked.append(
-                {
-                    "category": str(name),
-                    "mean_score": float(info["mean_score"]),
-                    "weight": float(info.get("weight", 1.0)),
-                    "sample_size": sample,
-                }
-            )
-        except (TypeError, ValueError):
-            continue
-    if not ranked:
-        return None
-    ranked.sort(key=lambda row: (-row["mean_score"], -row["weight"], row["category"]))
-    return ranked[0]
-
-
 def published_post_ids() -> list[str]:
     _grouped, ordered_ids = _posts_from_log(_load_publish_entries())
     return ordered_ids
 
 
 def run_analytics(client: Client | None = None) -> AnalyticsResult:
-    """Fetch metrics for published posts, score them, and write engagement.json."""
+    """Fetch metrics for published posts and score them per category."""
     entries = _load_publish_entries()
     grouped, ordered_ids = _posts_from_log(entries)
-    per_category, feed_categories = _feed_preference_context()
+    feed_categories = _configured_categories()
 
     tweets_by_id: dict[str, dict[str, Any]] = {}
     fields_used: list[str] = []
@@ -214,7 +98,6 @@ def run_analytics(client: Client | None = None) -> AnalyticsResult:
         fields_used=fields_used,
         notes=notes,
     )
-    _save_engagement(engagement)
     owned_reads = len(tweets_by_id)
     return AnalyticsResult(
         engagement=engagement,
@@ -222,7 +105,6 @@ def run_analytics(client: Client | None = None) -> AnalyticsResult:
         posts_requested=len(ordered_ids),
         estimated_cost=owned_reads * OWNED_READ_COST,
         fallback_notes=list(engagement.get("fallback_notes") or []),
-        max_drafts_per_category=per_category,
     )
 
 
@@ -292,10 +174,10 @@ def impression_from_tweet(tweet: dict[str, Any]) -> tuple[int | None, str | None
 
 
 def print_analytics(result: AnalyticsResult) -> None:
-    rows = ranked_rows(result.engagement, result.max_drafts_per_category)
+    rows = ranked_rows(result.engagement)
     print("\nEngagement by category")
-    print(f"{'Category':<14} {'Posts':>5} {'Mean':>8} {'Weight':>7} {'Budget':>6}")
-    print("-" * 44)
+    print(f"{'Category':<14} {'Posts':>5} {'Mean':>8}")
+    print("-" * 29)
     if not rows:
         print("  (no categories)")
     for row in rows:
@@ -303,16 +185,14 @@ def print_analytics(result: AnalyticsResult) -> None:
         print(
             f"{row['category']:<14} "
             f"{row['sample_size']:>5} "
-            f"{mean:>8} "
-            f"{row['weight']:>7.2f} "
-            f"{row['budget']:>6}"
+            f"{mean:>8}"
         )
 
     fields_used = result.engagement.get("metrics_fields_used") or []
     if fields_used:
         print(f"\nMetrics fields: {', '.join(fields_used)}")
     else:
-        print("\nNo published posts to score. Category weights stay at 1.0.")
+        print("\nNo published posts to score.")
     for note in result.fallback_notes:
         print(f"  {note}")
 
@@ -324,28 +204,21 @@ def print_analytics(result: AnalyticsResult) -> None:
         f"Estimated owned-read cost: ${result.estimated_cost:.3f} "
         f"({result.owned_reads} posts × ${OWNED_READ_COST:.3f})"
     )
-    print(f"Wrote {ENGAGEMENT_PATH}")
     print("No posts were published.")
 
 
-def ranked_rows(
-    engagement: dict[str, Any],
-    max_drafts_per_category: int,
-) -> list[dict[str, Any]]:
+def ranked_rows(engagement: dict[str, Any]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for name, info in (engagement.get("categories") or {}).items():
         if not isinstance(info, dict):
             continue
         sample = int(info.get("sample_size") or 0)
         mean = info.get("mean_score")
-        weight = float(info.get("weight", 1.0))
         rows.append(
             {
                 "category": str(name),
                 "sample_size": sample,
                 "mean_score": float(mean) if mean is not None else 0.0,
-                "weight": weight,
-                "budget": draft_budget(max_drafts_per_category, weight),
             }
         )
     rows.sort(key=lambda row: _category_sort_key(row, row["category"]))
@@ -356,25 +229,7 @@ def _category_sort_key(info: dict[str, Any], name: str) -> tuple:
     sample = int(info.get("sample_size") or 0)
     mean = info.get("mean_score")
     mean_value = float(mean) if mean is not None else 0.0
-    weight = float(info.get("weight", 1.0))
-    return (sample == 0, -mean_value, -weight, name)
-
-
-def _weight_from_mean(category_mean: float, median_mean: float) -> float:
-    if median_mean <= 0:
-        if category_mean <= 0:
-            return 1.0
-        return WEIGHT_CEILING
-    raw = category_mean / median_mean
-    return _clamp(raw, WEIGHT_FLOOR, WEIGHT_CEILING)
-
-
-def _clamp(value: float, low: float, high: float) -> float:
-    if value < low:
-        return low
-    if value > high:
-        return high
-    return value
+    return (sample == 0, -mean_value, name)
 
 
 def _as_int(value: Any) -> int:
@@ -416,21 +271,16 @@ def _posts_from_log(
     return grouped, ordered_ids
 
 
-def _feed_preference_context() -> tuple[int, list[str]]:
+def _configured_categories() -> list[str]:
+    """Category names from feeds.yaml, so empty categories still show up."""
     if not FEEDS_PATH.exists():
-        return 2, []
+        return []
     try:
         with FEEDS_PATH.open(encoding="utf-8") as handle:
             config = yaml.safe_load(handle) or {}
     except (OSError, yaml.YAMLError):
-        return 2, []
-    defaults = config.get("defaults") or {}
-    try:
-        per_category = int(defaults.get("max_drafts_per_category", 2))
-    except (TypeError, ValueError):
-        per_category = 2
-    names = [str(name) for name in (config.get("categories") or {}).keys()]
-    return per_category, names
+        return []
+    return [str(name) for name in (config.get("categories") or {}).keys()]
 
 
 def _fetch_batch(
@@ -596,12 +446,6 @@ def _assemble_engagement(
         category: [float(post["score"]) for post in posts]
         for category, posts in posts_by_category.items()
     }
-    weights = category_weights(score_lists)
-    qualified = [
-        mean_score(scores)
-        for scores in score_lists.values()
-        if len(scores) >= MIN_POSTS_FOR_WEIGHT
-    ]
 
     categories: dict[str, Any] = {}
     for category, posts in posts_by_category.items():
@@ -610,7 +454,6 @@ def _assemble_engagement(
             "posts": posts,
             "mean_score": round(mean_score(score_lists[category]), 4) if sample else None,
             "sample_size": sample,
-            "weight": round(weights.get(category, 1.0), 4),
         }
 
     ranked_names = sorted(
@@ -625,19 +468,8 @@ def _assemble_engagement(
         "posts_scored": sum(len(posts) for posts in posts_by_category.values()),
         "metrics_fields_used": list(fields_used),
         "fallback_notes": notes,
-        "median_mean": round(median(qualified), 4) if qualified else None,
-        "min_posts_for_weight": MIN_POSTS_FOR_WEIGHT,
-        "weight_floor": WEIGHT_FLOOR,
-        "weight_ceiling": WEIGHT_CEILING,
         "categories": ordered_categories,
     }
-
-
-def _save_engagement(engagement: dict[str, Any]) -> None:
-    ensure_data_dir()
-    with ENGAGEMENT_PATH.open("w", encoding="utf-8") as handle:
-        json.dump(engagement, handle, indent=2)
-        handle.write("\n")
 
 
 def _batches(items: list[str], size: int) -> list[list[str]]:

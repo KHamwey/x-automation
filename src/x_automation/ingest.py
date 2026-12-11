@@ -246,7 +246,6 @@ def run_ingest(
     *,
     use_grok: bool = True,
     feeds_path: Path | None = None,
-    use_preferences: bool = True,
     client: Any = None,
 ) -> IngestResult:
     config = load_feeds_config(feeds_path)
@@ -278,12 +277,6 @@ def run_ingest(
         return mention_client
 
     names = [str(name) for name in categories.keys()]
-    weights: dict[str, float] = {}
-    if use_preferences:
-        from x_automation.analytics import load_category_weights, order_categories
-
-        weights = load_category_weights()
-        names = order_categories(names, weights)
 
     for category_name in names:
         if created >= max_drafts:
@@ -305,17 +298,9 @@ def run_ingest(
         voice = category_voice_name(category_cfg)
         feeds = category_cfg.get("feeds") or []
         explicit_cap = _explicit_category_draft_cap(config, category_name)
-        if explicit_cap is not None:
-            # An explicit per-category draft cap replaces the base budget and
-            # is not scaled by engagement weights.
-            category_budget = min(explicit_cap, max_drafts - created)
-        else:
-            category_budget = _category_draft_budget(
-                per_category,
-                max_drafts - created,
-                weight=weights.get(category_name, 1.0),
-                use_preferences=use_preferences,
-            )
+        # An explicit per-category draft cap replaces the base budget.
+        base_budget = explicit_cap if explicit_cap is not None else per_category
+        category_budget = max(0, min(base_budget, max_drafts - created))
         # Never draft more than the category can still publish today.
         category_budget = min(category_budget, room)
         fetch_limit = max(category_budget * 4, 8)
@@ -470,30 +455,6 @@ def category_publish_room(
     cap = get_daily_publish_cap(category, config=config)
     room = cap - published_today(category) - _approved_backlog(category)
     return max(0, room)
-
-
-def _category_draft_budget(
-    per_category: int,
-    remaining: int,
-    *,
-    weight: float,
-    use_preferences: bool,
-) -> int:
-    """Drafts to attempt for one category, still inside the fetch cap.
-
-    Preferences scale ``max_drafts_per_category`` by engagement weight.
-    The result is at least 1 when preferences are on, and at most twice
-    the base budget. The fetch cap can still stop the walk early.
-    """
-    if use_preferences:
-        from x_automation.analytics import draft_budget
-
-        intended = draft_budget(per_category, weight)
-    else:
-        intended = per_category
-    if remaining < 1:
-        return 0
-    return min(intended, remaining)
 
 
 def _decorate_post(
