@@ -1,177 +1,232 @@
+# Starter config. Copy to feeds.yaml (gitignored) and edit.
+# Mirrors the live kwade config as of 2026-12-09: CNC is the main lane,
+# comedy/ufo/drones are filler (1 post a day each), and news, motocross and
+# printing3d are paused with a cap of 0. Their feeds stay listed so a
+# category can be turned back on by raising its cap.
 defaults:
   # Posts per category per UTC day. The cron runs three times a day.
   # A category's own daily_publish_cap wins over category_caps. Either one
   # wins over this number and over DRAFTS_DAILY_CAP. Other categories stay here.
   daily_publish_cap: 3
-  # Applies when the category exists. This starter file has motocross and
-  # does not list a cnc feed; a local feeds.yaml that has cnc uses 4.
   category_caps:
-    cnc: 4
-    motocross: 2
-  # Rotate across categories so the first feed does not consume the whole run.
-  max_drafts_per_fetch: 14
-  max_drafts_per_category: 2
-  # Drafts one category may create in a single ingest run. Optional.
-  # categories.<name>.max_drafts_per_run wins over this map; categories not
-  # listed use max_drafts_per_category. An explicit value is not scaled by
-  # engagement weights. max_drafts_per_fetch still caps the whole run, so
-  # keep it at or above the sum of the per-category budgets you want.
-  # category_draft_caps:
-  #   cnc: 3
+    cnc: 9
+    comedy: 1
+    ufo: 1
+    drones: 1
+    # Paused (0 = no drafts, no posts).
+    news: 0
+    motocross: 0
+    printing3d: 0
+  # Ceiling for one whole ingest run, shared by all categories in order.
+  # Keep it at or above the sum of the per-category budgets you want.
+  max_drafts_per_fetch: 12
+  # Drafts one category may create in a single run. categories.<name>.max_drafts_per_run
+  # wins over this map; categories not listed use max_drafts_per_category.
+  category_draft_caps:
+    cnc: 3
+  max_drafts_per_category: 1
 
 categories:
   news:
     tag: "🔴"
     hashtags: ["#News", "#Headlines"]
-    # Story hashtags from the draft step (1-2), plus the first static tag above.
-    # keep_static_hashtags is 0 or 1. A post keeps at most max_hashtags (2-3).
-    topic_hashtags: true
-    keep_static_hashtags: 1
-    max_topic_hashtags: 2
-    max_hashtags: 3
-    # @mention the main public figure or organization only after X verifies them.
-    mentions: true
-    max_mentions: 2
     grok_style: headline_joke
     # Named voice from prompts.yaml (alias: tone).
     voice: sarcastic_conservative
+    topic_hashtags: true
+    keep_static_hashtags: 1
+    max_topic_hashtags: 2
+    max_hashtags: 3
+    mentions: true
+    max_mentions: 2
+    # Paused in category_caps (0). Feeds kept so it can be re-enabled.
     feeds:
-      - url: https://moxie.foxnews.com/google-publisher/latest.xml
-        include_url: true
-      - url: https://moxie.foxnews.com/google-publisher/politics.xml
-        include_url: true
       - url: https://feeds.bbci.co.uk/news/rss.xml
-        include_url: false
+        include_url: true
       - url: https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml
-        include_url: false
-
-  manufacturing:
-    tag: "🏗"
-    hashtags: ["#Manufacturing", "#Industry"]
-    topic_hashtags: true
-    keep_static_hashtags: 1
-    max_topic_hashtags: 2
-    max_hashtags: 3
-    mentions: true
-    max_mentions: 2
-    grok_style: industry_take
-    voice: sarcastic_conservative
-    feeds:
-      - url: https://www.manufacturing.net/rss.xml
         include_url: true
-      - url: https://3dprint.com/feed/
+      - url: https://www.theguardian.com/world/rss
         include_url: true
-
-  cycling:
-    tag: "🚲"
-    hashtags: ["#Cycling", "#Bikes"]
-    topic_hashtags: true
-    keep_static_hashtags: 1
-    max_topic_hashtags: 2
-    max_hashtags: 3
-    mentions: true
-    max_mentions: 2
-    grok_style: cycling_note
-    voice: sarcastic_sports
-    feeds:
-      - url: https://theradavist.com/feed/
+      - url: https://feeds.npr.org/1001/rss.xml
         include_url: true
-      - url: https://www.cyclingnews.com/feeds/all/
+      - url: https://abcnews.go.com/abcnews/topstories
         include_url: true
-
-  technology:
-    tag: "💻"
-    hashtags: ["#Tech", "#Technology"]
-    topic_hashtags: true
-    keep_static_hashtags: 1
-    max_topic_hashtags: 2
-    max_hashtags: 3
-    mentions: true
-    max_mentions: 2
-    grok_style: tech_brief
-    voice: sarcastic_conservative
-    feeds:
-      - url: https://feeds.arstechnica.com/arstechnica/index
+      - url: https://www.cbsnews.com/latest/rss/main
         include_url: true
-      - url: https://www.theverge.com/rss/index.xml
+      - url: https://feeds.nbcnews.com/nbcnews/public/news
         include_url: true
-
-  aliens:
-    tag: "👽"
-    hashtags: ["#UFO", "#UAP"]
-    topic_hashtags: true
-    keep_static_hashtags: 1
-    max_topic_hashtags: 2
-    max_hashtags: 3
-    mentions: true
-    max_mentions: 2
-    grok_style: alien_brief
-    voice: sarcastic_conservative
-    feeds:
-      - url: "https://www.liberationtimes.com/home?format=rss"
+      - url: https://feeds.washingtonpost.com/rss/world
         include_url: true
-      - url: https://www.space.com/feeds/tag/ufos
+      - url: https://www.aljazeera.com/xml/rss/all.xml
         include_url: true
-
-  hardware:
-    tag: "🔌"
-    hashtags: ["#Hardware", "#Maker"]
-    topic_hashtags: true
-    keep_static_hashtags: 1
-    max_topic_hashtags: 2
-    max_hashtags: 3
-    mentions: true
-    max_mentions: 2
-    grok_style: hardware_note
-    voice: sarcastic_conservative
-    feeds:
-      - url: https://blog.arduino.cc/feed/
+      - url: https://feeds.foxnews.com/foxnews/latest
         include_url: true
-      - url: https://hackaday.com/feed/
+      - url: https://nypost.com/politics/feed/
+        include_url: true
+      - url: https://www.washingtonexaminer.com/feed/
+        include_url: true
+      - url: https://www.dailywire.com/feeds/rss.xml
+        include_url: true
+      - url: https://freebeacon.com/feed/
+        include_url: true
+      - url: https://www.nationalreview.com/feed/
+        include_url: true
+      - url: https://blog.google/rss/
         include_url: true
 
   comedy:
-    tag: "🎭"
+    tag: "👽"
     hashtags: ["#Comedy", "#Jokes"]
+    grok_style: absurdist
+    # Sarcastic. Conservative slant only when the source is politics or culture.
+    voice: sarcastic_comedy
     topic_hashtags: true
     keep_static_hashtags: 1
     max_topic_hashtags: 2
     max_hashtags: 3
     mentions: true
     max_mentions: 2
-    grok_style: absurdist
-    # Sarcastic. Conservative slant only when the source is politics or culture.
-    voice: sarcastic_comedy
     feeds:
       - url: https://www.theonion.com/rss
-        include_url: false
+        include_url: true
       - url: https://thehardtimes.net/feed/
-        include_url: false
+        include_url: true
       - url: https://clickhole.com/rss
-        include_url: false
+        include_url: true
       - url: https://reductress.com/feed/
-        include_url: false
+        include_url: true
       - url: https://babylonbee.com/feed
-        include_url: false
+        include_url: true
 
   motocross:
     tag: "🏁"
     hashtags: ["#Motocross", "#MX"]
+    grok_style: race_brief
+    # Sarcasm about the race. Do not pull this category into politics.
+    voice: sarcastic_sports
     topic_hashtags: true
     keep_static_hashtags: 1
     max_topic_hashtags: 2
     max_hashtags: 3
     mentions: true
     max_mentions: 2
-    grok_style: race_brief
-    # Sarcasm about the race. Do not pull this category into politics.
-    voice: sarcastic_sports
+    # Paused in category_caps (0). Feeds kept so it can be re-enabled.
     feeds:
       - url: https://racerxonline.com/feeds/rss/posts
-        include_url: false
+        include_url: true
       - url: https://www.vitalmx.com/rss.xml
-        include_url: false
+        include_url: true
       - url: https://pulpmx.com/feed/
-        include_url: false
+        include_url: true
       - url: https://mxvice.com/feed/
-        include_url: false
+        include_url: true
+      - url: https://www.swapmotolive.com/feed/
+        include_url: true
+      - url: https://www.fullnoise.com.au/feed/
+        include_url: true
+      - url: https://dirtbikemagazine.com/feed/
+        include_url: true
+      - url: https://www.cyclenews.com/rss
+        include_url: true
+
+  printing3d:
+    tag: "🖨️"
+    hashtags: ["#3DPrinting", "#Maker"]
+    grok_style: industry_take
+    # Shop-floor sarcasm from someone who actually runs printers and machines.
+    voice: sarcastic_maker
+    topic_hashtags: true
+    keep_static_hashtags: 1
+    max_topic_hashtags: 2
+    max_hashtags: 3
+    mentions: true
+    max_mentions: 2
+    # Paused in category_caps (0). Feeds kept so it can be re-enabled.
+    feeds:
+      - url: https://3dprintingindustry.com/feed/
+        include_url: true
+      - url: https://hackaday.com/tag/3d-printing/feed/
+        include_url: true
+      - url: https://feeds.feedburner.com/fabbaloo
+        include_url: true
+      - url: https://www.3dnatives.com/en/feed/
+        include_url: true
+      - url: https://blog.prusa3d.com/feed/
+        include_url: true
+      - url: https://www.additivemanufacturing.media/rss/articles
+        include_url: true
+
+  cnc:
+    tag: "⚙️"
+    hashtags: ["#CNC", "#Machining"]
+    grok_style: industry_take
+    # Shop-floor sarcasm from someone who actually runs machines.
+    voice: sarcastic_maker
+    topic_hashtags: true
+    keep_static_hashtags: 1
+    max_topic_hashtags: 2
+    max_hashtags: 3
+    mentions: true
+    max_mentions: 2
+    feeds:
+      - url: https://www.mmsonline.com/rss/articles
+        include_url: true
+      - url: https://www.practicalmachinist.com/feed/
+        include_url: true
+      - url: https://ctemag.com/feed/
+        include_url: true
+      - url: https://www.productionmachining.com/rss/articles
+        include_url: true
+      - url: https://www.moldmakingtechnology.com/rss/articles
+        include_url: true
+      - url: https://fabricatingandmetalworking.com/feed/
+        include_url: true
+
+  ufo:
+    tag: "🛸"
+    hashtags: ["#UFO", "#UAP"]
+    # headline_joke so tragedies and private-person stories are SKIP'd.
+    grok_style: headline_joke
+    voice: sarcastic_ufo
+    topic_hashtags: true
+    keep_static_hashtags: 1
+    max_topic_hashtags: 2
+    max_hashtags: 3
+    mentions: true
+    max_mentions: 2
+    feeds:
+      - url: https://www.liberationtimes.com/home?format=rss
+        include_url: true
+      - url: https://www.newsnationnow.com/space/ufo/feed/
+        include_url: true
+      - url: https://nypost.com/tag/ufos/feed/
+        include_url: true
+      - url: https://thedebrief.org/rss/THEDEBRIEF/full
+        include_url: true
+      - url: https://mufon.com/feed/
+        include_url: true
+
+  drones:
+    tag: "🚁"
+    hashtags: ["#Drones", "#UAS"]
+    grok_style: headline_joke
+    voice: sarcastic_drones
+    topic_hashtags: true
+    keep_static_hashtags: 1
+    max_topic_hashtags: 2
+    max_hashtags: 3
+    mentions: true
+    max_mentions: 2
+    feeds:
+      - url: https://dronedj.com/feed/
+        include_url: true
+      - url: https://www.suasnews.com/feed/
+        include_url: true
+      - url: https://www.defensenews.com/unmanned/feed/
+        include_url: true
+      - url: https://www.uasvision.com/feed/
+        include_url: true
+      - url: https://dronexl.co/feed.xml
+        include_url: true
+      - url: https://www.twz.com/feed
+        include_url: true

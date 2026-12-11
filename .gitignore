@@ -154,6 +154,9 @@ data/
 feeds.yaml
 prompts.yaml
 
+# Local backups of config or data files
+*.bak*
+
 # Environments
 .env
 .envrc

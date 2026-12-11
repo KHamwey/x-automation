@@ -61,11 +61,6 @@ def published_today(category: str) -> int:
     )
 
 
-def can_publish(category: str, cap: int | None = None) -> bool:
-    limit = cap if cap is not None else get_daily_publish_cap(category)
-    return published_today(category) < limit
-
-
 def daily_cap(category: str | None = None) -> int:
     """Global cap, or that category's cap when one is named."""
     return get_daily_publish_cap(category)

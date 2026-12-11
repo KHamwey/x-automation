@@ -14,7 +14,7 @@ from unittest.mock import patch
 import yaml
 
 from x_automation.ingest import configured_category_caps, get_daily_publish_cap
-from x_automation.publish import can_publish, run_publish
+from x_automation.publish import published_today, run_publish
 
 ROOT = Path(__file__).resolve().parents[1]
 FEEDS_EXAMPLE = ROOT / "feeds.yaml.example"
@@ -121,34 +121,47 @@ class CapResolutionTests(unittest.TestCase):
                     {"cnc": 4, "motocross": 2},
                 )
 
-    def test_example_shifts_one_slot_from_motocross_to_cnc(self) -> None:
+    def test_example_matches_the_cnc_niche(self) -> None:
         feeds = yaml.safe_load(FEEDS_EXAMPLE.read_text(encoding="utf-8"))
         self.assertEqual(feeds["defaults"]["daily_publish_cap"], 3)
         self.assertEqual(
             feeds["defaults"]["category_caps"],
-            {"cnc": 4, "motocross": 2},
+            {
+                "cnc": 9,
+                "comedy": 1,
+                "ufo": 1,
+                "drones": 1,
+                "news": 0,
+                "motocross": 0,
+                "printing3d": 0,
+            },
         )
+        self.assertEqual(feeds["defaults"]["category_draft_caps"], {"cnc": 3})
         self.assertEqual(feeds["categories"]["motocross"]["voice"], "sarcastic_sports")
         self.assertEqual(feeds["categories"]["motocross"]["grok_style"], "race_brief")
         self.assertNotIn("daily_publish_cap", feeds["categories"]["motocross"])
         with patch("x_automation.config.get_env", side_effect=_env_none):
-            self.assertEqual(get_daily_publish_cap("cnc", config=feeds), 4)
-            self.assertEqual(get_daily_publish_cap("motocross", config=feeds), 2)
-            for name in (
-                "news",
-                "comedy",
-                "manufacturing",
-                "cycling",
-                "technology",
-                "aliens",
-                "hardware",
-            ):
-                self.assertEqual(get_daily_publish_cap(name, config=feeds), 3)
-            resolved = [
-                get_daily_publish_cap(name, config=feeds)
-                for name in ("news", "comedy", "printing3d", "ufo", "drones", "cnc", "motocross")
-            ]
-            self.assertEqual(sum(resolved), 21)
+            resolved = {
+                name: get_daily_publish_cap(name, config=feeds)
+                for name in feeds["categories"]
+            }
+        self.assertEqual(
+            resolved,
+            {
+                "news": 0,
+                "comedy": 1,
+                "motocross": 0,
+                "printing3d": 0,
+                "cnc": 9,
+                "ufo": 1,
+                "drones": 1,
+            },
+        )
+        # Every per-run draft budget fits inside the run ceiling.
+        self.assertGreaterEqual(
+            feeds["defaults"]["max_drafts_per_fetch"],
+            3 + sum(1 for name, cap in resolved.items() if cap > 0 and name != "cnc"),
+        )
 
 
 class PublishSelectionTests(unittest.TestCase):
@@ -235,7 +248,7 @@ class PublishSelectionTests(unittest.TestCase):
         self.assertEqual(result.skipped_cap, 2)
         self.assertEqual(_dry_runs(output, "cnc"), 1)
 
-    def test_can_publish_uses_the_category_cap(self) -> None:
+    def test_category_cap_leaves_room_per_category(self) -> None:
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         # Three cnc posts would fill a global cap of 3 and still leave room at 4.
         log = [
@@ -260,9 +273,12 @@ class PublishSelectionTests(unittest.TestCase):
             with patch("x_automation.ingest.FEEDS_PATH", feeds_path), patch(
                 "x_automation.publish.PUBLISH_LOG_PATH", log_path
             ), patch("x_automation.config.get_env", side_effect=_env_none):
-                self.assertTrue(can_publish("cnc"))
-                self.assertFalse(can_publish("motocross"))
-                self.assertTrue(can_publish("news"))
+                def has_room(category: str) -> bool:
+                    return published_today(category) < get_daily_publish_cap(category)
+
+                self.assertTrue(has_room("cnc"))
+                self.assertFalse(has_room("motocross"))
+                self.assertTrue(has_room("news"))
 
 
 def _dry_runs(output: str, category: str) -> int:

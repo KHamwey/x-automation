@@ -9,13 +9,19 @@ Requires [X Developer Console](https://console.x.com) credits + OAuth app. X Pre
 ```bash
 cd x-automation
 python3 -m venv .venv && source .venv/bin/activate
-python -m pip install --upgrade pip && python -m pip install .
+python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
 
 cp .env.example .env          # CLIENT_ID, CLIENT_SECRET, REDIRECT_URI
 python -m x_automation.cli auth
 ```
 
-Run all commands from this directory.
+Run all commands from this directory. Python 3.10 or newer.
+
+Tests (no network, no credits):
+
+```bash
+python -m pytest -q
+```
 
 ## Delete
 
@@ -35,14 +41,15 @@ Posts must contain the emoji in their text to match. Progress saved to `data/che
 
 ## Drafts (RSS + Grok + Cursor)
 
-Manual posting waits until you approve. `drafts autopost` skips that and posts on its own. The global cap is **3 posts per category per UTC day** (`DRAFTS_DAILY_CAP` in `.env`, otherwise `defaults.daily_publish_cap` in `feeds.yaml`). A category publishes a different number when it sets `daily_publish_cap`, or when it is listed under `defaults.category_caps`. The category key wins over the map, and either one wins over the global cap. Categories without an override stay on the global cap. The example config sets `cnc` to 4 and `motocross` to 2.
+Manual posting waits until you approve. `drafts autopost` skips that and posts on its own. The global cap is **3 posts per category per UTC day** (`DRAFTS_DAILY_CAP` in `.env`, otherwise `defaults.daily_publish_cap` in `feeds.yaml`). A category publishes a different number when it sets `daily_publish_cap`, or when it is listed under `defaults.category_caps`. The category key wins over the map, and either one wins over the global cap. Categories without an override stay on the global cap. A cap of 0 pauses a category. The example config mirrors the live setup: `cnc` 9, `comedy`/`ufo`/`drones` 1 each, and `news`/`motocross`/`printing3d` paused at 0.
 
 ```yaml
 defaults:
   daily_publish_cap: 3
   category_caps:
-    cnc: 4
-    motocross: 2
+    cnc: 9
+    comedy: 1
+    news: 0        # paused
 ```
 
 `feeds.yaml` is gitignored. An existing local file is left as-is when you pull, so add those keys there (on the category, or under `defaults.category_caps`) for the override to apply. Fetch rotates across categories so the first feed does not starve the rest. After `drafts analytics`, fetch also scales each category's draft budget by engagement.
@@ -96,7 +103,7 @@ chmod +x scripts/autopost.sh
 # 0 8,13,18 * * * /home/wadeflavor/projects/x-automation/scripts/autopost.sh
 ```
 
-Output is appended to `data/autopost.log`. News headlines become dry, sarcastic lines in a right-leaning voice (`voice: sarcastic_conservative` in `feeds.yaml`); tragic stories are dropped when Grok replies `SKIP`. Comedy uses `sarcastic_comedy` (the same slant when the source is politics or culture). Motocross stays on the race with `sarcastic_sports`. Voice text lives under `voices:` in `prompts.yaml`. Links are left off so each post stays on the text-only X API rate. If an older local `prompts.yaml` has no `voices:` section, copy `prompts.yaml.example` over it.
+Output is appended to `data/autopost.log`. News headlines become dry, sarcastic lines in a right-leaning voice (`voice: sarcastic_conservative` in `feeds.yaml`); tragic stories are dropped when Grok replies `SKIP`. Comedy uses `sarcastic_comedy` (the same slant when the source is politics or culture). Motocross stays on the race with `sarcastic_sports`. Voice text lives under `voices:` in `prompts.yaml`. Each feed sets `include_url`; a post with a link costs more on the X API than a text-only post. If an older local `prompts.yaml` has no `voices:` section, copy `prompts.yaml.example` over it.
 
 Hashtags and @mentions are optional and come from local config (these files are gitignored, so copy the keys from the examples):
 
@@ -122,7 +129,7 @@ Personal access tokens last about 60 days. LinkedIn returns a refresh token only
 
 ### Industries
 
-Edit `linkedin_feeds.yaml` (tracked; Actions uses it) and `linkedin_prompts.yaml`. The `.example` files are the same starter. Shipped topics:
+Edit `linkedin_feeds.yaml` (tracked; Actions uses it) and `linkedin_prompts.yaml` (also tracked). `linkedin_feeds.yaml.example` is the same starter; a test checks the two parse to the same settings. Shipped topics:
 
 | Id | Weight | What it posts |
 |----|--------|----------------|

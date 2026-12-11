@@ -12,7 +12,7 @@ from x_automation.analytics import (
     top_category_summary,
 )
 from x_automation.auth import run_auth_setup
-from x_automation.config import DEFAULT_API_BASE_URL, create_client
+from x_automation.config import create_client
 from x_automation.delete import print_summary, run_delete
 from x_automation.drafts import approve_draft, get_draft, list_drafts, reject_draft
 from x_automation.filters import load_tag_map, resolve_emoji_filter
