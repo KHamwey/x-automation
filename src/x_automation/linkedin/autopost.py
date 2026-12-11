@@ -4,10 +4,18 @@ Each run posts at most ``max_posts_per_run`` items (default 1), skips
 anything already posted, and stops when the daily cap or minimum spacing
 has not elapsed. ``--dry-run`` prints the post and does not call LinkedIn
 or write history.
+
+Transient failures (timeouts, dropped connections, HTTP 429/5xx from xAI,
+HTTP 429 from LinkedIn) are retried once. Publishing is only retried when
+the request cannot have reached LinkedIn (connect errors) or LinkedIn
+rate-limited it (429), so a retry never double-posts. Every error is
+logged with the step, the exception type, and its message.
 """
 
 from __future__ import annotations
 
+import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -48,6 +56,12 @@ from x_automation.rss import FeedItem
 GeneratePost = Callable[..., str]
 FetchItems = Callable[[str, int], list[FeedItem]]
 ImageUploader = Callable[[FeedItem], str | None]
+
+RETRY_DELAY_SECONDS = 5.0
+_sleep = time.sleep
+
+_RETRYABLE_STATUS = re.compile(r"\((?:HTTP )?(429|5\d\d)\)")
+_RATE_LIMITED = re.compile(r"failed \(429\)")
 
 _IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/gif"}
 _MAX_IMAGE_BYTES = 8_000_000
@@ -137,9 +151,9 @@ def run_autopost(
             if warning:
                 result.messages.append(warning)
                 print(warning)
+            # The member URN is not printed: Actions logs on this repo are public.
             print(
-                f"Publishing as {profile.get('name') or api.token.get('member_name') or 'member'} "
-                f"(urn:li:person:{profile.get('sub')})"
+                f"Publishing as {profile.get('name') or api.token.get('member_name') or 'member'}"
             )
 
         if fetcher is None:
@@ -211,10 +225,10 @@ def _publish_from_feeds(
             url = feed["url"]
             result.feeds_checked += 1
             try:
-                items = fetch_items(url, max_items)
+                items = _with_retry(lambda: fetch_items(url, max_items), is_transient)
             except Exception as exc:
                 result.feed_errors += 1
-                result.error_details.append(f"{url}: {exc}")
+                _record_error(result, "feed", url, exc)
                 continue
             for item in items:
                 if not item.title:
@@ -259,8 +273,8 @@ def _publish_from_feeds(
             available.discard(chosen)
         industry_cfg = by_id[chosen]
         print(f"Selected [{chosen}] {item.title}")
-        try:
-            text = writer(
+        def write_post() -> str:
+            return writer(
                 industry_name=industry_cfg["name"],
                 angle=industry_cfg["angle"],
                 style=industry_cfg["grok_style"],
@@ -272,9 +286,12 @@ def _publish_from_feeds(
                 char_budget=char_budget,
                 prompts_path=prompts_path,
             )
+
+        try:
+            text = _with_retry(write_post, is_transient)
         except Exception as exc:
             result.errors += 1
-            result.error_details.append(f"{key}: {exc}")
+            _record_error(result, "generate", key, exc)
             return result
 
         if dry_run:
@@ -295,16 +312,19 @@ def _publish_from_feeds(
             result=result,
         )
         try:
-            post_urn = api.create_post(
-                text,
-                image_urn=image_urn,
-                alt_text=item.title[:120] if image_urn else None,
+            post_urn = _with_retry(
+                lambda: api.create_post(
+                    text,
+                    image_urn=image_urn,
+                    alt_text=item.title[:120] if image_urn else None,
+                ),
+                is_safe_to_repost,
             )
         except LinkedInAuthError:
             raise
         except Exception as exc:
             result.errors += 1
-            result.error_details.append(f"{key}: {exc}")
+            _record_error(result, "publish", key, exc)
             return result
 
         entry = {
@@ -330,6 +350,50 @@ def _publish_from_feeds(
         published += 1
         print(f"  Published {post_urn}")
     return result
+
+
+def is_transient(exc: BaseException) -> bool:
+    """A failure worth one retry for a read-only or side-effect-free call."""
+    if isinstance(exc, LinkedInAuthError):
+        return False
+    if isinstance(exc, (httpx.TimeoutException, httpx.TransportError)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        return code == 429 or code >= 500
+    return bool(_RETRYABLE_STATUS.search(str(exc)))
+
+
+def is_safe_to_repost(exc: BaseException) -> bool:
+    """Retry a publish only when LinkedIn cannot have created the post."""
+    if isinstance(exc, LinkedInAuthError):
+        return False
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+        return True
+    return bool(_RATE_LIMITED.search(str(exc)))
+
+
+def _with_retry(call: Callable[[], Any], retryable: Callable[[BaseException], bool]) -> Any:
+    try:
+        return call()
+    except Exception as exc:
+        if not retryable(exc):
+            raise
+        print(f"  [retry] {_describe(exc)}; retrying once in {RETRY_DELAY_SECONDS:g}s")
+        _sleep(RETRY_DELAY_SECONDS)
+        return call()
+
+
+def _describe(exc: BaseException) -> str:
+    text = " ".join(str(exc).split())[:500]
+    name = type(exc).__name__
+    return f"{name}: {text}" if text else name
+
+
+def _record_error(result: AutopostResult, step: str, where: str, exc: BaseException) -> None:
+    detail = f"[{step}] {where}: {_describe(exc)}"
+    result.error_details.append(detail)
+    print(f"  [error] {detail}")
 
 
 def _maybe_image(

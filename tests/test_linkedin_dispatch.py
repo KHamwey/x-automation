@@ -1,4 +1,5 @@
-"""kwade's LinkedIn dispatcher: repo slug, log line, nonzero on failure."""
+"""kwade's LinkedIn dispatcher: repo slug, log line, nonzero on failure,
+and the previous-run check."""
 
 import os
 import re
@@ -52,7 +53,26 @@ def _origin_userinfo() -> str:
     return origin.split("://", 1)[1].split("@", 1)[0]
 
 
-def _run_dispatch(tmp_path: Path, gh_body: str, *, exit_code: str = "0") -> subprocess.CompletedProcess[str]:
+# The fake gh answers `gh run list` from $GH_RUN_LIST and exits 0.
+GH_RUN_LIST_STUB = (
+    'if [ "$1" = run ]; then printf \'%s\\n\' "$*" >> "$GH_ARGS_FILE"; '
+    'printf \'%s\\n\' "$GH_RUN_LIST"; exit 0; fi\n'
+)
+
+DISPATCH_OK = (
+    "#!/bin/sh\n" + GH_RUN_LIST_STUB + "printf '%s\\n' \"$*\" >> \"$GH_ARGS_FILE\"\n"
+    "echo 'https://github.com/khamwey/x-automation/actions/runs/1'\n"
+    "exit \"${GH_EXIT:-0}\"\n"
+)
+
+
+def _run_dispatch(
+    tmp_path: Path,
+    gh_body: str,
+    *,
+    exit_code: str = "0",
+    run_list: str = "41|completed|success|https://github.com/o/r/actions/runs/41",
+) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -64,6 +84,8 @@ def _run_dispatch(tmp_path: Path, gh_body: str, *, exit_code: str = "0") -> subp
     env["LINKEDIN_DISPATCH_LOG"] = str(log_file)
     env["GH_ARGS_FILE"] = str(tmp_path / "gh-args")
     env["GH_EXIT"] = exit_code
+    env["GH_RUN_LIST"] = run_list
+    env["LINKEDIN_DISPATCH_ALERT"] = str(tmp_path / "linkedin-dispatch.alert")
     return subprocess.run(
         ["bash", str(SCRIPT)],
         cwd=ROOT,
@@ -76,7 +98,7 @@ def _run_dispatch(tmp_path: Path, gh_body: str, *, exit_code: str = "0") -> subp
 def test_dispatch_logs_success_and_targets_origin(tmp_path):
     result = _run_dispatch(
         tmp_path,
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$GH_ARGS_FILE\"\n"
+        "#!/bin/sh\n" + GH_RUN_LIST_STUB + "printf '%s\\n' \"$*\" >> \"$GH_ARGS_FILE\"\n"
         "echo 'https://github.com/khamwey/x-automation/actions/runs/1'\n"
         "exit \"${GH_EXIT:-0}\"\n",
     )
@@ -104,7 +126,7 @@ def test_dispatch_logs_success_and_targets_origin(tmp_path):
 def test_dispatch_exits_nonzero_and_logs_failure(tmp_path):
     result = _run_dispatch(
         tmp_path,
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$GH_ARGS_FILE\"\n"
+        "#!/bin/sh\n" + GH_RUN_LIST_STUB + "printf '%s\\n' \"$*\" >> \"$GH_ARGS_FILE\"\n"
         "echo 'workflow dispatch failed' >&2\n"
         "exit \"${GH_EXIT:-1}\"\n",
         exit_code="1",
@@ -115,3 +137,38 @@ def test_dispatch_exits_nonzero_and_logs_failure(tmp_path):
     assert "dispatch failed" in log
     assert "exit=1" in log
     assert "workflow dispatch failed" in log
+
+
+def test_previous_failed_run_is_logged_and_flagged(tmp_path):
+    result = _run_dispatch(
+        tmp_path,
+        DISPATCH_OK,
+        run_list="99|completed|failure|https://github.com/o/r/actions/runs/99",
+    )
+    assert result.returncode == 0, result.stderr
+    log = (tmp_path / "linkedin-dispatch.log").read_text(encoding="utf-8")
+    assert "ALERT previous run 99 concluded failure" in log
+    alert = (tmp_path / "linkedin-dispatch.alert").read_text(encoding="utf-8")
+    assert "runs/99" in alert
+    # The dispatch still happens after a failed previous run.
+    assert "dispatched linkedin-autopost.yml" in log
+    args = (tmp_path / "gh-args").read_text(encoding="utf-8")
+    assert "run list --workflow linkedin-autopost.yml" in args
+
+
+def test_previous_success_clears_the_alert(tmp_path):
+    alert = tmp_path / "linkedin-dispatch.alert"
+    alert.write_text("old\n", encoding="utf-8")
+    result = _run_dispatch(tmp_path, DISPATCH_OK)
+    assert result.returncode == 0, result.stderr
+    log = (tmp_path / "linkedin-dispatch.log").read_text(encoding="utf-8")
+    assert "previous run 41 ok" in log
+    assert not alert.exists()
+
+
+def test_in_progress_previous_run_is_only_logged(tmp_path):
+    result = _run_dispatch(tmp_path, DISPATCH_OK, run_list="7|in_progress||")
+    assert result.returncode == 0, result.stderr
+    log = (tmp_path / "linkedin-dispatch.log").read_text(encoding="utf-8")
+    assert "previous run 7 status=in_progress conclusion=none" in log
+    assert not (tmp_path / "linkedin-dispatch.alert").exists()
