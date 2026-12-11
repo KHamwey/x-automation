@@ -112,6 +112,8 @@ Hashtags and @mentions are optional and come from local config (these files are 
 
 Cursor agents: drop JSON in `data/inbox/cursor/` → `import-inbox`. See [docs/CURSOR_AGENTS.md](docs/CURSOR_AGENTS.md).
 
+**Cron health and housekeeping.** `scripts/autopost.sh` needs `.venv` (it no longer falls back to system python) and fails with exit 2 if the venv is missing or broken. After every run it rewrites `data/autopost.status` with one line: `OK`, `FAILED exit=<n>`, `X_CREDITS_EXHAUSTED exit=3` (X answered 402 Payment Required; the run stops at the first 402 and logs `[X-CREDITS]`), or `SETUP_FAILED <reason>`. `data/autopost.log` and `data/linkedin-dispatch.log` rotate at 1 MiB with 5 old copies (`scripts/rotate-log.sh`). Each `drafts autopost` run also expires approved drafts older than `defaults.approved_draft_max_age_hours` (default 24; status `expired`, never posted) and prunes published/rejected/expired drafts older than `defaults.draft_retention_days` (default 60). `data/seen_rss.json` keeps the newest `defaults.seen_rss_max_entries` keys (default 5000). Set any of these to 0 to turn it off.
+
 ## LinkedIn autopost
 
 LinkedIn posts go out on their own. There is no approve step. X drafts are unchanged and still require `drafts approve` before `drafts publish --execute`.

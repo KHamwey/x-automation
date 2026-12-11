@@ -124,18 +124,44 @@ def _global_daily_publish_cap(config: dict[str, Any]) -> int:
     return int(defaults.get("daily_publish_cap", DEFAULT_DAILY_PUBLISH_CAP))
 
 
+DEFAULT_SEEN_RSS_MAX_ENTRIES = 5000
+
+
+class _SeenKeys(set):
+    """RSS keys already handled, remembering insertion order (oldest first)."""
+
+    def __init__(self, keys: Any = ()) -> None:
+        super().__init__()
+        self.order: list[str] = []
+        for key in keys:
+            self.add(key)
+
+    def add(self, key: str) -> None:
+        if key not in self:
+            super().add(key)
+            self.order.append(key)
+
+
 def _load_seen() -> set[str]:
     if not SEEN_RSS_PATH.exists():
-        return set()
+        return _SeenKeys()
     with SEEN_RSS_PATH.open(encoding="utf-8") as f:
         data = json.load(f)
-    return set(data) if isinstance(data, list) else set()
+    return _SeenKeys(str(key) for key in data) if isinstance(data, list) else _SeenKeys()
 
 
-def _save_seen(seen: set[str]) -> None:
+def _save_seen(seen: set[str], max_entries: int = DEFAULT_SEEN_RSS_MAX_ENTRIES) -> None:
+    """Write seen keys oldest first, keeping only the newest ``max_entries``.
+
+    ``max_entries`` of 0 or less keeps everything. Dropped keys are old RSS
+    items that feeds no longer list; drafts.json still dedupes recent ones.
+    """
+    ordered = list(seen.order) if isinstance(seen, _SeenKeys) else sorted(seen)
+    if max_entries > 0 and len(ordered) > max_entries:
+        ordered = ordered[-max_entries:]
     ensure_data_dir()
     with SEEN_RSS_PATH.open("w", encoding="utf-8") as f:
-        json.dump(sorted(seen), f, indent=2)
+        json.dump(ordered, f, indent=2)
 
 
 def _rss_key(feed_url: str, guid: str) -> str:
@@ -404,7 +430,7 @@ def run_ingest(
             if not progressed:
                 break
 
-    _save_seen(seen)
+    _save_seen(seen, _as_int(defaults.get("seen_rss_max_entries"), DEFAULT_SEEN_RSS_MAX_ENTRIES))
     return result
 
 

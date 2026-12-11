@@ -16,7 +16,7 @@ from x_automation.config import (
 )
 from x_automation.filters import normalize_text
 
-DraftStatus = Literal["pending", "approved", "rejected", "published"]
+DraftStatus = Literal["pending", "approved", "rejected", "published", "expired"]
 DraftSource = Literal["rss+grok", "cursor", "manual", "rss"]
 
 _URL_PATTERN = re.compile(r"https?://", re.IGNORECASE)

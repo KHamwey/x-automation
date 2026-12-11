@@ -86,6 +86,8 @@ main() {
   # data/ is gitignored. LINKEDIN_DISPATCH_LOG overrides the path.
   log="${LINKEDIN_DISPATCH_LOG:-$root/data/linkedin-dispatch.log}"
   mkdir -p "$(dirname "$log")"
+  # Rotate at 1 MiB, keep 5 old copies. Never fails the dispatch.
+  "$root/scripts/rotate-log.sh" "$log" 1048576 5 || true
 
   alert="${LINKEDIN_DISPATCH_ALERT:-$root/data/linkedin-dispatch.alert}"
 

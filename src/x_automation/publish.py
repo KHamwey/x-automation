@@ -29,9 +29,22 @@ class PublishResult:
     errors: int = 0
     error_details: list[str] = field(default_factory=list)
     estimated_cost: float = 0.0
+    credits_exhausted: bool = False
 
     def add_cost(self, amount: float) -> None:
         self.estimated_cost += amount
+
+
+CREDITS_MARKER = "[X-CREDITS]"
+
+
+def is_credit_error(exc: BaseException) -> bool:
+    """True when X refused a post with HTTP 402 Payment Required (no API credits)."""
+    response = getattr(exc, "response", None)
+    if getattr(response, "status_code", None) == 402:
+        return True
+    text = str(exc)
+    return "402" in text and "Payment Required" in text
 
 
 def _utc_today() -> str:
@@ -182,6 +195,15 @@ def run_publish(
             msg = f"{draft.get('id')}: {exc}"
             result.error_details.append(msg)
             print(f"  [ERROR] {msg}")
+            if is_credit_error(exc):
+                # Every other post would fail the same way; stop and say why.
+                result.credits_exhausted = True
+                print(
+                    f"  {CREDITS_MARKER} X API returned 402 Payment Required: "
+                    "the account is out of API credits. Stopping this run. "
+                    "Top up credits in the X Developer Console."
+                )
+                break
 
     return result
 
@@ -195,6 +217,8 @@ def print_publish_summary(result: PublishResult, *, execute: bool) -> None:
     print(f"  Skipped bad status: {result.skipped_status}")
     print(f"  Errors:      {result.errors}")
     print(f"  Est. cost:   ${result.estimated_cost:.3f}")
+    if result.credits_exhausted:
+        print(f"  {CREDITS_MARKER} Out of X API credits (HTTP 402).")
     if result.error_details:
         for detail in result.error_details[:10]:
             print(f"    - {detail}")
