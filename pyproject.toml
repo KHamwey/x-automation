@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "x-automation"
 version = "0.1.0"
-description = "Programmatic tools for managing your X account and LinkedIn autoposts"
+description = "Programmatic tools for an X account, LinkedIn autoposts, and a lofi jazz YouTube channel"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
@@ -18,9 +18,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+lofi = ["cryptography>=42.0"]
 
 [project.scripts]
 x-automation = "x_automation.cli:main"
+lofi = "x_automation.lofi.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

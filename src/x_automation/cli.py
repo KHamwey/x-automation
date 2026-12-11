@@ -19,6 +19,7 @@ from x_automation.filters import load_tag_map, resolve_emoji_filter
 from x_automation.ingest import configured_category_caps, print_ingest_summary, run_ingest
 from x_automation.inbox import import_inbox
 from x_automation.linkedin.auth_flow import run_linkedin_auth
+from x_automation.lofi.cli import register as register_lofi
 from x_automation.linkedin.autopost import print_autopost_summary, run_autopost
 from x_automation.linkedin.errors import LinkedInAuthError
 from x_automation.publish import daily_cap as get_daily_cap
@@ -28,7 +29,7 @@ from x_automation.publish import print_publish_summary, run_publish, stats_today
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="x-automation",
-        description="Programmatic tools for your X account and unattended LinkedIn posting.",
+        description="Programmatic tools for your X account, LinkedIn autoposts, and a lofi jazz YouTube channel.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -153,6 +154,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Limit this run to one industry id from linkedin_feeds.yaml (example: fedramp)",
     )
     linkedin_post.set_defaults(func=cmd_linkedin_autopost)
+
+    register_lofi(subparsers)
 
     return parser
 

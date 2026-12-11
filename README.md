@@ -1,6 +1,6 @@
 # x-automation
 
-CLI tools for your X account: bulk delete, emoji-targeted delete, and approve-first posting from RSS/Grok/Cursor drafts. LinkedIn is separate: industry posts are generated and published on a schedule with no approval step.
+CLI tools for your X account: bulk delete, emoji-targeted delete, and approve-first posting from RSS/Grok/Cursor drafts. LinkedIn is separate: industry posts are generated and published on a schedule with no approval step. The lofi command builds a YouTube channel from free music you drop in an inbox.
 
 Requires [X Developer Console](https://console.x.com) credits + OAuth app. X Premium does not include API access.
 
@@ -235,6 +235,119 @@ The Actions log shows a `LINKEDIN AUTH FAILURE` block and the job is marked fail
 If the saved token includes `refresh_token` and the client id and secret secrets are set, the workflow refreshes an access token that is expired or inside its last day. The refreshed access token is used for that run. The secret can keep the previous JSON until refresh itself is rejected (refresh tokens are typically a year, and LinkedIn can revoke them). When refresh fails, do the same re-auth steps.
 
 Image posts are optional. Set `attach_images: true` in `linkedin_feeds.yaml` to upload a feed image through the Images API (`initializeUpload`, then the post `content.media.id`). A failed upload still publishes the text.
+
+## Lofi jazz YouTube
+
+One command turns a track into a video, a thumbnail, and a Short, then uploads it. The default path costs nothing: music you already downloaded, a free stock loop or ffmpeg, and template titles. GitHub Actions on this public repo runs the schedule for free. A 24/7 livestream is optional and runs on a home PC, not in Actions.
+
+`lofi make` is the same command as `python -m x_automation.cli lofi make`.
+
+### Quickstart ($0)
+
+1. Install and confirm a render with the bundled sample. This does not call any API.
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install --upgrade pip && python -m pip install ".[lofi]"
+lofi make --demo
+```
+
+The files land in `data/lofi/demo/` (`video.mp4`, `short.mp4`, `thumbnail.jpg`). `data/` is gitignored.
+
+2. Download a track you have the rights to use. Do this in the browser. These catalogs have no API in this repo.
+
+- YouTube Studio → Creator Music, filter **No-cost license** (leave Revenue share alone)
+- YouTube Studio → Audio Library
+- [Pixabay Music](https://pixabay.com/music/)
+- a track you exported from BandLab
+
+Drop the file in `inbox/lofi/`. Do not commit it. Add one row to `inbox/lofi/ledger.yaml` (that file is committed; the example shows the shape):
+
+```yaml
+tracks:
+  - file: soft-rain.mp3
+    source: youtube-creator-music
+    license: no_cost
+    credit: "Soft Rain by Ada — YouTube Creator Music (no-cost license)"
+```
+
+`license` is `no_cost`, `rev_share`, `pixabay`, or `own`. When `credit` is set, it is appended to the description under `Credits`. A sidecar does the same job: `soft-rain.txt` is the exact credit line and wins over the column, and `soft-rain.yaml` can hold `license`, `source`, `tags`, and `credit`. Creator Music and the Audio Library often require that line. If `license` is `no_cost` and the credit is empty, the log warns you. If `license` is `rev_share`, the log warns that YouTube can share revenue with the music partner. The upload still goes through. An upload with no license at all stops, so a random file cannot go out by mistake.
+
+3. Optional free scene. Without a key, ffmpeg slowly zooms the bundled still (rain grain and a lamp flicker) and loops it for the length of the track. A Pixabay API key is free and searches a real loop from the vibe of the filename and tags. Pexels is the same if you already have a key. If the Pexels form will not issue a key, Pixabay is enough.
+
+```bash
+# .env
+# PIXABAY_API_KEY=...
+```
+
+The description credits the creator and the page. The content licenses do not require that line. The API terms ask you to say where the clip came from, so the line is always added.
+
+4. Preview one real track without uploading:
+
+```bash
+lofi make --dry-run
+```
+
+Tracks are taken in filename order. A name like `2026-12-06-rain.mp3` sorts first. Tags in the filename (`rainy-midnight-piano.mp3`) or in the sidecar `tags:` list pick the stock search and the template title. Each run uses one new track unless you raise `songs_per_video` in `lofi.yaml`.
+
+5. Upload. Create a Google Cloud project, enable YouTube Data API v3, and add an OAuth client of type **Web application**. Set the redirect URI to exactly `http://127.0.0.1:8766/callback`. Put the client id and secret in `.env`, then:
+
+```bash
+scripts/lofi-auth.sh
+# or: python -m x_automation.cli lofi auth
+```
+
+That writes `data/youtube_token.json` (gitignored) and does not print the refresh token. Set the three secrets:
+
+```bash
+gh secret set YOUTUBE_CLIENT_ID
+gh secret set YOUTUBE_CLIENT_SECRET
+python -c "import json; print(json.load(open('data/youtube_token.json'))['refresh_token'])" | gh secret set YOUTUBE_REFRESH_TOKEN
+```
+
+`lofi make` uploads as category Music, attaches the thumbnail, and schedules `publishAt` for the next 09:00 America/New_York (change `publish_hour` in `lofi.yaml`). The video stays private until then. `status.containsSyntheticMedia` is set only when the scene is an xAI image or video, or the track source is `elevenlabs` or `suno`. Stock footage and the ffmpeg still are not marked.
+
+While the OAuth consent screen is in **Testing**, Google expires refresh tokens after 7 days. Publish the consent screen (Audience → Production) before you depend on Actions. Add yourself as a test user until you do.
+
+On 2 November 2026 Google stopped forcing videos from unaudited projects to private. An audit is not required to publish or to schedule. It is how you ask for more than the default quota (100 uploads a day). Use the [YouTube API Services audit and quota form](https://developers.google.com/youtube/data/guides/quota_and_compliance_audits). Custom thumbnails need a verified channel. If YouTube refuses the thumbnail, the video stays up and the log says so.
+
+6. Schedule. **Actions → Lofi publish** runs Monday, Wednesday, and Friday at 11:30 UTC, which is before 09:00 Eastern in both standard time and daylight time. A late start just moves the publish time to the next morning. The workflow passes `--templates` and does not send `XAI_API_KEY`, so titles stay free even if this repo already has that secret for LinkedIn. "Use Grok" on a manual run is the opt-in that spends xAI credits.
+
+Actions cannot see `inbox/lofi/` unless the audio is in the repo, and it should not be. Point the runner at a cloud folder instead. Either is free to start:
+
+- Google Drive: create a service account, share the folder with its email, set secrets `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole JSON) and `LOFI_DRIVE_FOLDER_ID`. The workflow sets `LOFI_INBOX=drive`.
+- S3-compatible: Cloudflare R2 has a free tier. Set `LOFI_S3_ENDPOINT`, `LOFI_S3_BUCKET`, `LOFI_S3_ACCESS_KEY_ID`, and `LOFI_S3_SECRET_ACCESS_KEY`. A prefix is optional.
+
+Put `ledger.yaml` in that folder or keep the committed one. Filenames must match. An empty inbox exits 0 and prints where to get tracks, so the schedule does not fail on a quiet week.
+
+### Maintenance
+
+Edit `lofi.yaml` and commit it. That is the channel. `inbox/lofi/ledger.yaml` is the license book. `state/lofi_uploads.json` is the memory of what already went up. Actions commits that file after a successful upload. If branch protection blocks the Actions bot, the video can still go out and the next run will upload it again, so let that bot push `state/lofi_uploads.json`.
+
+Leave these at the defaults unless you mean to spend money:
+
+| Setting | Default | What flipping it does |
+|---------|---------|------------------------|
+| `scene_provider: stock` | free Pixabay/Pexels, else ffmpeg | `xai_image` spends xAI image credits. `xai_video` also spends video credits. Both fall back to ffmpeg if the call fails. |
+| `text_provider: auto` | templates, unless `XAI_API_KEY` is in the environment | On your machine a LinkedIn `.env` will make local titles use Grok. `lofi make --templates`, or `text_provider: template`, keeps them free. The scheduled workflow already passes `--templates`. |
+| `generate_music: false` | inbox only | `true` plus `ELEVENLABS_API_KEY` generates a track when the inbox is empty. That spends ElevenLabs credits. Suno has no public API and is not called. |
+| `crosspost: false` | no X post | Posts the title and YouTube link through the existing X publisher. A link is the expensive X rate (about $0.20). The video is still private until `publishAt`, so the link will not play yet. |
+
+`rev_share` in the ledger is the line to watch in the Actions log. It means the file is Creator Music revenue share, not the no-cost license.
+
+Token expired: the job prints `YOUTUBE AUTH FAILURE`. Run `scripts/lofi-auth.sh`, update `YOUTUBE_REFRESH_TOKEN`, and re-run the workflow.
+
+### Livestream (optional, home PC)
+
+Actions cannot hold a stream. On a computer that stays on, put audio in `deploy/lofi-radio/media/` and, if you have one, `scene.mp4` or `scene.png`. Put `YOUTUBE_STREAM_KEY` in the repo `.env` (gitignored). Enable live streaming in YouTube Studio first. Then:
+
+```bash
+mkdir -p deploy/lofi-radio/media
+cd deploy/lofi-radio
+docker compose up -d
+```
+
+The container restarts unless you stop it. Each pass shuffles the audio, streams that playlist once, and starts again. There is a short gap between passes. The script does not print the stream key. Without Docker, `deploy/lofi-radio/lofi-radio.service` is a systemd unit for `/opt/lofi-radio` with the same script and `Restart=always`.
 
 ## Costs (approx)
 
