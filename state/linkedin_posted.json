@@ -153,6 +153,15 @@
       "excerpt": "The GSA OneGov deal that priced Gemini for Government at $0.47 per agency for one year expired Sunday. FedScoop reports that Google has again extended it.\n\nThat price and one-year term describe the expired arrangement. The reported developm",
       "post_urn": "urn:li:share:7538607804681539584",
       "posted_at": "2026-12-15T14:15:25+00:00"
+    },
+    {
+      "key": "https://aws.amazon.com/blogs/aws/feed/::d4661d793c1d115fbbeb9499b153ebad869686cc",
+      "link": "https://aws.amazon.com/blogs/aws/aws-ops-agent-for-finops-preview-analyze-costs-across-your-organization-in-aws-organizations-and-ask-cost-questions-from-aws-ops-agent/",
+      "industry": "aws_cloud",
+      "title": "AWS Ops Agent for FinOps (preview): Analyze costs across your organization in AWS Organizations and ask cost questions from AWS Ops Agent",
+      "excerpt": "AWS Ops Agent for FinOps is in preview, and it lets engineers ask natural language questions about resource-level cost data in Billing and Cost Management Data Hub, across an AWS Organization.\n\nCost checks move into the same agent used for ",
+      "post_urn": "urn:li:share:7538671993714487297",
+      "posted_at": "2026-12-15T18:30:27+00:00"
     }
   ]
 }
