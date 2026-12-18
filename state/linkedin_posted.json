@@ -207,6 +207,15 @@
       "excerpt": "Some GSA technology workers may be reassigned or offered the option to leave the agency, according to an email obtained by FedScoop.\n\nSam Corcos, described as a DOGE alum and acting director of Technology Transformation Services, said the r",
       "post_urn": "urn:li:share:7539694970081902593",
       "posted_at": "2026-12-18T14:15:23+00:00"
+    },
+    {
+      "key": "https://aws.amazon.com/blogs/aws/feed/::e087561219f1e2654bc09dda850bd02364b0229a",
+      "link": "https://aws.amazon.com/blogs/aws/aws-is-making-a-higher-standard-of-security-possible/",
+      "industry": "aws_cloud",
+      "title": "AWS is making a higher standard of security possible",
+      "excerpt": "At re:Invent, AWS expanded Continuum for software supply chain, threats, and agents, launched Assurance, and added features to WAF and Certificate Manager.\n\nThat is an integration problem before it is a buying decision. Supply-chain control",
+      "post_urn": "urn:li:share:7539759154077540352",
+      "posted_at": "2026-12-18T18:30:34+00:00"
     }
   ]
 }
