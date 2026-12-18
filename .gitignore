@@ -147,8 +147,21 @@ activemq-data/
 # SageMath parsed files
 *.sage.py
 
-# Project data (tokens, checkpoints, inventories)
+# Project data (tokens, checkpoints, inventories, lofi renders)
 data/
+
+# Lofi songs dropped in the inbox. The sample in assets/lofi/ is tracked.
+# Ledger rows (license and credit line) stay in git. The audio does not.
+inbox/lofi/*.mp3
+inbox/lofi/*.wav
+inbox/lofi/*.flac
+inbox/lofi/*.m4a
+inbox/lofi/*.ogg
+inbox/lofi/*.aac
+deploy/lofi-radio/media/
+service-account.json
+*-service-account.json
+google-service-account.json
 
 # Local feed / prompt config (copy from *.example)
 feeds.yaml

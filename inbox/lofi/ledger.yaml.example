@@ -1,0 +1,36 @@
+# Copy rows into ledger.yaml. These filenames are examples, not real files.
+#
+# Download by hand. There is no API for these catalogs.
+#   YouTube Studio → Creator Music → No-cost license  (not Revenue share)
+#   YouTube Studio → Audio Library
+#   https://pixabay.com/music/
+#   a BandLab export you made
+#
+# Paste the credit line the catalog shows you into "credit", or into
+# soft-rain.txt next to soft-rain.mp3. The .txt file wins over this column.
+# A song.yaml sidecar can set license, source, tags, and credit instead.
+#
+# license: rev_share is allowed. The run logs a warning because YouTube can
+# share revenue with the music partner. It is not the no-cost license.
+
+tracks:
+  - file: soft-rain.mp3
+    source: youtube-creator-music
+    license: no_cost
+    credit: "Soft Rain by Example Artist — YouTube Creator Music (no-cost license)"
+    tags: [rain, piano]
+  - file: night-bus.mp3
+    source: youtube-audio-library
+    license: no_cost
+    credit: "Night Bus by Example Artist (YouTube Audio Library)"
+  - file: coffee-window.mp3
+    source: pixabay
+    license: pixabay
+    tags: [rain, cafe]
+  - file: my-ballad.wav
+    source: bandlab
+    license: own
+  - file: city-lights.mp3
+    source: youtube-creator-music
+    license: rev_share
+    credit: "City Lights — credit line copied from YouTube Studio"

@@ -1,0 +1,8 @@
+# License ledger for inbox/lofi/. Commit this file. Do not commit the audio.
+# "file" is the filename only. license is no_cost, rev_share, pixabay, or own.
+# credit is optional. When it is set, it is appended to the YouTube description.
+# A sidecar next to the audio overrides the row: song.yaml for fields, song.txt
+# for the exact credit line (the .txt wins).
+# See ledger.yaml.example for Creator Music, Audio Library, Pixabay, and BandLab.
+
+tracks: []
