@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -14,10 +15,13 @@ import yaml
 
 from x_automation.config import DEFAULT_XAI_MODEL
 from x_automation.grok import (
+    DEFAULT_XAI_TIMEOUT_SECONDS,
     build_transform_request,
     category_voice_name,
     resolve_voice_name,
+    suggest_annotations,
     transform_item,
+    xai_timeout_seconds,
 )
 from x_automation.ingest import run_ingest
 from x_automation.rss import FeedItem
@@ -286,8 +290,10 @@ class IngestVoiceTests(unittest.TestCase):
 class XaiModelAndErrorTests(unittest.TestCase):
     def test_default_model_and_example_feed(self) -> None:
         self.assertEqual(DEFAULT_XAI_MODEL, "grok-4.7")
+        self.assertEqual(DEFAULT_XAI_TIMEOUT_SECONDS, 180.0)
         env = (ROOT / ".env.example").read_text(encoding="utf-8")
         self.assertIn("XAI_MODEL=grok-4.7", env)
+        self.assertIn("XAI_TIMEOUT_SECONDS", env)
         self.assertNotIn("grok-3-mini", env)
         feeds = FEEDS_EXAMPLE.read_text(encoding="utf-8")
         self.assertIn("https://racerxonline.com/feeds/rss/posts", feeds)
@@ -331,6 +337,63 @@ class XaiModelAndErrorTests(unittest.TestCase):
         self.assertIn("model rejected", message)
         self.assertNotIn("xai-secretvalue", message)
         self.assertIn("[redacted]", message)
+
+    def test_xai_timeout_seconds_default_and_override(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("XAI_TIMEOUT_SECONDS", None)
+            self.assertEqual(xai_timeout_seconds(), 180.0)
+        with patch.dict(os.environ, {"XAI_TIMEOUT_SECONDS": " 240 "}):
+            self.assertEqual(xai_timeout_seconds(), 240.0)
+        for raw in ("nope", "0", "-5", "inf"):
+            with patch.dict(os.environ, {"XAI_TIMEOUT_SECONDS": raw}):
+                with self.assertRaises(ValueError):
+                    xai_timeout_seconds()
+
+    def test_chat_completions_calls_share_the_configured_timeout(self) -> None:
+        captured: list[object] = []
+
+        def handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": '{"hashtags":[],"mentions":[]}'}}]},
+            )
+
+        real_client = httpx.Client
+
+        def client_factory(*args: object, **kwargs: object) -> httpx.Client:
+            captured.append(kwargs.get("timeout"))
+            kwargs["transport"] = httpx.MockTransport(handler)
+            return real_client(*args, **kwargs)
+
+        def fake_get_env(name: str, default: str | None = None) -> str | None:
+            if name == "XAI_API_KEY":
+                return "test-key"
+            if name == "XAI_MODEL":
+                return "grok-4.7"
+            if name == "XAI_TIMEOUT_SECONDS":
+                return "90"
+            return default
+
+        prompts = yaml.safe_load(PROMPTS_EXAMPLE.read_text(encoding="utf-8"))
+        with ExitStack() as stack:
+            stack.enter_context(patch("x_automation.grok.get_env", side_effect=fake_get_env))
+            stack.enter_context(patch("x_automation.grok.httpx.Client", client_factory))
+            transform_item(
+                style="race_brief",
+                category="motocross",
+                title="Rider wins",
+                summary="The rider went 1-1.",
+                link=None,
+                include_url=False,
+                prompts_path=PROMPTS_EXAMPLE,
+            )
+            suggest_annotations(
+                category="motocross",
+                title="Rider wins",
+                summary="The rider went 1-1.",
+                prompts=prompts,
+            )
+        self.assertEqual(captured, [90.0, 90.0])
 
 
 if __name__ == "__main__":

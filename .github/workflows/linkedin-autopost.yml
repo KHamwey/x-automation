@@ -15,7 +15,8 @@
 # Required secrets: LINKEDIN_TOKEN_JSON, XAI_API_KEY
 # Refresh, when LinkedIn granted a refresh token: LINKEDIN_CLIENT_ID,
 # LINKEDIN_CLIENT_SECRET
-# Optional repository variable: XAI_MODEL (defaults to grok-4.7)
+# Optional repository variables: XAI_MODEL (defaults to grok-4.7),
+# XAI_TIMEOUT_SECONDS (chat-completions timeout in seconds, defaults to 180)
 # The token JSON is never written into the repo. Only state/linkedin_posted.json
 # is committed, and only after a successful publish.
 
@@ -41,6 +42,8 @@ jobs:
   autopost:
     name: Autopost to LinkedIn
     runs-on: ubuntu-latest
+    # Covers checkout plus three 180s Grok attempts. Raise this together
+    # with XAI_TIMEOUT_SECONDS if that variable is set much higher.
     timeout-minutes: 15
     steps:
       - name: Check out the repo
@@ -81,6 +84,7 @@ jobs:
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-4.7' }}
+          XAI_TIMEOUT_SECONDS: ${{ vars.XAI_TIMEOUT_SECONDS || '180' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
         run: |
           set -euo pipefail

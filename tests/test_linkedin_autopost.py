@@ -428,6 +428,52 @@ def test_generate_post_401_does_not_echo_the_body(monkeypatch):
     assert str(caught.value) == "xAI rejected XAI_API_KEY (HTTP 401)."
 
 
+def test_generate_post_uses_configured_xai_timeout(monkeypatch):
+    monkeypatch.setenv("XAI_API_KEY", "test-key")
+    monkeypatch.setenv("XAI_MODEL", "grok-4.7")
+    monkeypatch.setenv("XAI_TIMEOUT_SECONDS", "240")
+    seen = {}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Agencies reused the authorization."}}]},
+        )
+
+    real_client = httpx.Client
+
+    def client_factory(*args, **kwargs):
+        seen["client_timeout"] = kwargs.get("timeout")
+        kwargs["transport"] = httpx.MockTransport(handler)
+        inner = real_client(*args, **kwargs)
+
+        class _Proxy:
+            def post(self, *post_args, **post_kwargs):
+                seen["request_timeout"] = post_kwargs.get("timeout")
+                return inner.post(*post_args, **post_kwargs)
+
+            def close(self):
+                inner.close()
+
+        return _Proxy()
+
+    monkeypatch.setattr("x_automation.linkedin.generate.httpx.Client", client_factory)
+    post = generate_linkedin_post(
+        industry_name="FedRAMP",
+        angle="Cloud.",
+        style="fedramp_brief",
+        title="FedRAMP 20x",
+        summary="A boundary.",
+        link=None,
+        include_url=False,
+        hashtags=["#FedRAMP"],
+        char_budget=1600,
+    )
+    assert "Agencies reused the authorization." in post
+    assert seen["client_timeout"] == 240.0
+    assert seen["request_timeout"] == 240.0
+
+
 def test_eastern_day_rolls_at_midnight():
     from x_automation.linkedin.state import count_posts_on_day
 
@@ -528,4 +574,5 @@ def test_workflow_schedule_and_secrets():
     assert "state/linkedin_posted.json" in text
     assert "linkedin autopost" in text
     assert "XAI_MODEL: ${{ vars.XAI_MODEL || 'grok-4.7' }}" in text
+    assert "XAI_TIMEOUT_SECONDS: ${{ vars.XAI_TIMEOUT_SECONDS || '180' }}" in text
     assert "grok-3-mini" not in text

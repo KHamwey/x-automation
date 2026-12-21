@@ -6,10 +6,11 @@ has not elapsed. ``--dry-run`` prints the post and does not call LinkedIn
 or write history.
 
 Transient failures (timeouts, dropped connections, HTTP 429/5xx from xAI,
-HTTP 429 from LinkedIn) are retried once. Publishing is only retried when
-the request cannot have reached LinkedIn (connect errors) or LinkedIn
-rate-limited it (429), so a retry never double-posts. Every error is
-logged with the step, the exception type, and its message.
+HTTP 429 from LinkedIn) on read-only steps — feed fetch and post generation —
+are retried twice, after 5s and then 15s. Publishing is retried only once,
+and only when the request cannot have reached LinkedIn (connect errors) or
+LinkedIn rate-limited it (429), so a retry never double-posts. Every error
+is logged with the step, the exception type, and its message.
 """
 
 from __future__ import annotations
@@ -57,7 +58,11 @@ GeneratePost = Callable[..., str]
 FetchItems = Callable[[str, int], list[FeedItem]]
 ImageUploader = Callable[[FeedItem], str | None]
 
-RETRY_DELAY_SECONDS = 5.0
+# Read-only calls (feed fetch, Grok generation) have no side effect, so a
+# short backoff is safe when grok-4.7 or a source feed is slow. Publishing
+# stays at one retry and uses is_safe_to_repost, which refuses read timeouts.
+TRANSIENT_RETRY_DELAYS_SECONDS = (5.0, 15.0)
+PUBLISH_RETRY_DELAYS_SECONDS = (5.0,)
 _sleep = time.sleep
 
 _RETRYABLE_STATUS = re.compile(r"\((?:HTTP )?(429|5\d\d)\)")
@@ -225,7 +230,11 @@ def _publish_from_feeds(
             url = feed["url"]
             result.feeds_checked += 1
             try:
-                items = _with_retry(lambda: fetch_items(url, max_items), is_transient)
+                items = _with_retry(
+                    lambda: fetch_items(url, max_items),
+                    is_transient,
+                    delays=TRANSIENT_RETRY_DELAYS_SECONDS,
+                )
             except Exception as exc:
                 result.feed_errors += 1
                 _record_error(result, "feed", url, exc)
@@ -288,7 +297,11 @@ def _publish_from_feeds(
             )
 
         try:
-            text = _with_retry(write_post, is_transient)
+            text = _with_retry(
+                write_post,
+                is_transient,
+                delays=TRANSIENT_RETRY_DELAYS_SECONDS,
+            )
         except Exception as exc:
             result.errors += 1
             _record_error(result, "generate", key, exc)
@@ -319,6 +332,7 @@ def _publish_from_feeds(
                     alt_text=item.title[:120] if image_urn else None,
                 ),
                 is_safe_to_repost,
+                delays=PUBLISH_RETRY_DELAYS_SECONDS,
             )
         except LinkedInAuthError:
             raise
@@ -353,7 +367,7 @@ def _publish_from_feeds(
 
 
 def is_transient(exc: BaseException) -> bool:
-    """A failure worth one retry for a read-only or side-effect-free call."""
+    """A failure worth retrying for a read-only or side-effect-free call."""
     if isinstance(exc, LinkedInAuthError):
         return False
     if isinstance(exc, (httpx.TimeoutException, httpx.TransportError)):
@@ -373,15 +387,33 @@ def is_safe_to_repost(exc: BaseException) -> bool:
     return bool(_RATE_LIMITED.search(str(exc)))
 
 
-def _with_retry(call: Callable[[], Any], retryable: Callable[[BaseException], bool]) -> Any:
-    try:
-        return call()
-    except Exception as exc:
-        if not retryable(exc):
-            raise
-        print(f"  [retry] {_describe(exc)}; retrying once in {RETRY_DELAY_SECONDS:g}s")
-        _sleep(RETRY_DELAY_SECONDS)
-        return call()
+def _with_retry(
+    call: Callable[[], Any],
+    retryable: Callable[[BaseException], bool],
+    *,
+    delays: tuple[float, ...],
+) -> Any:
+    """Call ``call``, retrying while ``retryable`` says the error is safe.
+
+    ``delays`` is the wait before each retry. One entry is a single retry.
+    Publish passes ``PUBLISH_RETRY_DELAYS_SECONDS`` so a slow LinkedIn
+    response is never posted twice. Feed fetch and generation pass
+    ``TRANSIENT_RETRY_DELAYS_SECONDS``.
+    """
+    attempts = len(delays) + 1
+    for attempt in range(attempts):
+        try:
+            return call()
+        except Exception as exc:
+            if attempt >= len(delays) or not retryable(exc):
+                raise
+            delay = delays[attempt]
+            print(
+                f"  [retry] {_describe(exc)}; "
+                f"retrying in {delay:g}s (attempt {attempt + 2}/{attempts})"
+            )
+            _sleep(delay)
+    raise AssertionError("retry loop exited without a result")
 
 
 def _describe(exc: BaseException) -> str:

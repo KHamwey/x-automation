@@ -385,9 +385,16 @@ class AnnotationParsingTests(unittest.TestCase):
             def __exit__(self, *args: object) -> bool:
                 return False
 
-            def post(self, url: str, headers: dict | None = None, json: dict | None = None) -> FakeResponse:
+            def post(
+                self,
+                url: str,
+                headers: dict | None = None,
+                json: dict | None = None,
+                timeout: float | None = None,
+            ) -> FakeResponse:
                 captured["url"] = url
                 captured["json"] = json
+                captured["timeout"] = timeout
                 return FakeResponse()
 
         def fake_get_env(name: str, default: str | None = None) -> str | None:
@@ -410,6 +417,7 @@ class AnnotationParsingTests(unittest.TestCase):
         self.assertEqual(notes.hashtags, ["Supercross"])
         self.assertEqual(notes.mentions, [MentionCandidate("Jett Lawrence", "person")])
         self.assertEqual(captured["url"], "https://api.x.ai/v1/chat/completions")
+        self.assertEqual(captured["timeout"], 180.0)
         payload = captured["json"]
         assert isinstance(payload, dict)
         system = payload["messages"][0]["content"]
