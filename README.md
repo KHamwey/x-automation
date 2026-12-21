@@ -204,7 +204,7 @@ gh secret set LINKEDIN_CLIENT_ID
 gh secret set LINKEDIN_CLIENT_SECRET
 ```
 
-`XAI_MODEL` is not a secret. The workflow defaults to `grok-4.7`. Set the `XAI_MODEL` repository variable to override it.
+`XAI_MODEL` and `XAI_TIMEOUT_SECONDS` are not secrets. The workflow defaults to `grok-4.7` and a 180-second timeout for each Grok call. Set either repository variable to override it. The timeout is shared by LinkedIn post generation and by X draft transforms.
 
 ### Schedule
 
@@ -212,7 +212,7 @@ Weekday posts start from cron on kwade, the always-on home machine (the same hos
 
 `scripts/linkedin-dispatch.sh` only starts the GitHub Actions workflow. The post is still published by Actions, which holds `LINKEDIN_TOKEN_JSON` and `XAI_API_KEY`. `gh` on kwade is already authenticated. Install the crontab for that same user. Cron has no desktop session, so `gh auth status` has to succeed non-interactively (token in `~/.config/gh/hosts.yml`, or `GH_TOKEN` in the crontab). Do not commit the token. The script resolves `owner/repo` from `origin`, passes it with `-R`, appends a timestamped line to `data/linkedin-dispatch.log`, and exits nonzero if `gh` cannot start the workflow. Before each dispatch it also checks how the previous workflow run ended: a failed, cancelled, or timed-out run is logged as `ALERT previous run …` and written to `data/linkedin-dispatch.alert` (removed again after a successful run), so a health check can spot it. The check never blocks the dispatch.
 
-Inside the workflow, timeouts, dropped connections, and HTTP 429/5xx from xAI are retried once. Publishing is retried only when LinkedIn cannot have created the post (connect error or HTTP 429), so a retry never double-posts. Each error line names the step (`[feed]`, `[generate]`, `[publish]`), the exception type, and its message. The log does not print the member URN, because Actions logs on this public repo are readable by anyone.
+Inside the workflow, timeouts, dropped connections, and HTTP 429/5xx from xAI on a feed fetch or post generation are retried twice (after 5 seconds, then after 15). Publishing is retried only once, and only when LinkedIn cannot have created the post (connect error or HTTP 429), so a retry never double-posts. A read timeout during publish is not retried. Each error line names the step (`[feed]`, `[generate]`, `[publish]`), the exception type, and its message. The log does not print the member URN, because Actions logs on this public repo are readable by anyone.
 
 ```bash
 chmod +x scripts/linkedin-dispatch.sh

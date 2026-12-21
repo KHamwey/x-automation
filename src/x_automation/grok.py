@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,8 +24,37 @@ from x_automation.config import (
 
 # Used only when prompts.yaml does not name a voice for the category.
 DEFAULT_VOICE_NAME = "sarcastic_conservative"
+
+# grok-4.7 sometimes takes longer than a minute to write a post. Override
+# with XAI_TIMEOUT_SECONDS. Shared by every chat-completions call in this
+# repo (LinkedIn posts, X draft transforms, annotation suggestions).
+DEFAULT_XAI_TIMEOUT_SECONDS = 180.0
 _BEARER_RE = re.compile(r"Bearer\s+[A-Za-z0-9._\-]+", re.IGNORECASE)
 _XAI_KEY_RE = re.compile(r"\bxai-[A-Za-z0-9_-]{6,}\b", re.IGNORECASE)
+
+
+def xai_timeout_seconds() -> float:
+    """How long one xAI chat-completions call may take, in seconds.
+
+    Unset uses ``DEFAULT_XAI_TIMEOUT_SECONDS``. A blank value does too.
+    Anything that is not a positive finite number raises ``ValueError`` so a
+    bad Actions variable fails the job instead of hanging or timing out early.
+    """
+    raw = get_env("XAI_TIMEOUT_SECONDS")
+    if raw is None or not str(raw).strip():
+        return DEFAULT_XAI_TIMEOUT_SECONDS
+    text = str(raw).strip()
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise ValueError(
+            f"XAI_TIMEOUT_SECONDS must be a positive number of seconds, got {text!r}."
+        ) from exc
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            f"XAI_TIMEOUT_SECONDS must be a positive number of seconds, got {text!r}."
+        )
+    return value
 
 
 def xai_response_detail(response: httpx.Response, limit: int = 500) -> str:
@@ -236,7 +266,8 @@ def transform_item(
         "max_tokens": request.max_tokens,
     }
 
-    with httpx.Client(timeout=60.0) as client:
+    timeout = xai_timeout_seconds()
+    with httpx.Client(timeout=timeout) as client:
         response = client.post(
             f"{XAI_API_BASE}/chat/completions",
             headers={
@@ -244,6 +275,7 @@ def transform_item(
                 "Content-Type": "application/json",
             },
             json=payload,
+            timeout=timeout,
         )
         raise_for_xai_status(response)
         body = response.json()
@@ -371,7 +403,8 @@ def suggest_annotations(
     }
 
     try:
-        with httpx.Client(timeout=60.0) as client:
+        timeout = xai_timeout_seconds()
+        with httpx.Client(timeout=timeout) as client:
             response = client.post(
                 f"{XAI_API_BASE}/chat/completions",
                 headers={
@@ -379,6 +412,7 @@ def suggest_annotations(
                     "Content-Type": "application/json",
                 },
                 json=payload,
+                timeout=timeout,
             )
             raise_for_xai_status(response)
             body = response.json()

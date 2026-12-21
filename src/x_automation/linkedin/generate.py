@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 
 from x_automation.config import DEFAULT_XAI_MODEL, XAI_API_BASE, get_env, load_env
-from x_automation.grok import raise_for_xai_status
+from x_automation.grok import raise_for_xai_status, xai_timeout_seconds
 from x_automation.linkedin.config import load_linkedin_prompts
 
 _TAG = re.compile(r"<[^>]+>")
@@ -205,8 +205,9 @@ def generate_linkedin_post(
         "temperature": style_cfg.get("temperature", 0.6),
         "max_tokens": style_cfg.get("max_tokens", 800),
     }
+    timeout = xai_timeout_seconds()
     owns_client = http_client is None
-    client = http_client or httpx.Client(timeout=60.0)
+    client = http_client or httpx.Client(timeout=timeout)
     try:
         response = client.post(
             f"{XAI_API_BASE}/chat/completions",
@@ -215,6 +216,7 @@ def generate_linkedin_post(
                 "Content-Type": "application/json",
             },
             json=payload,
+            timeout=timeout,
         )
     finally:
         if owns_client:
