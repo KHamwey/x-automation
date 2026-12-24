@@ -261,6 +261,15 @@
       "excerpt": "FedRAMP director Pete Waterman has been placed on administrative leave after comments on veterans\u2019 hiring preference.\n\nFedScoop reports that, on his personal LinkedIn, he apologized to civilian FedRAMP Cybersecurity Service applicants and c",
       "post_urn": "urn:li:share:7541571263018733569",
       "posted_at": "2026-12-23T18:30:44+00:00"
+    },
+    {
+      "key": "https://aws.amazon.com/blogs/aws/feed/::c5d073b17a7b1633bbb00f7fcc63b00114dcd21c",
+      "link": "https://aws.amazon.com/blogs/aws/aws-builds-new-paths-from-idea-to-app-for-developers/",
+      "industry": "aws_cloud",
+      "title": "AWS builds new paths from idea to app for developers",
+      "excerpt": "AWS is opening new paths from idea to app: Amplify for modern web app deployment, a shared Kiro Crew, an AWS Emulator, and Lambda Web Functions, for developers and their coding agents.\n\nThe adoption question is where those paths meet the sy",
+      "post_urn": "urn:li:share:7541869324119040001",
+      "posted_at": "2026-12-24T14:15:23+00:00"
     }
   ]
 }
